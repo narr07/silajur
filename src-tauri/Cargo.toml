@@ -1,6 +1,6 @@
 [package]
 name = "silajur"
-version = "0.5.2"
+version = "0.5.3"
 description = "Aplikasi pendamping ARKAS untuk SPJ BOSP"
 license = "MIT"
 edition = "2021"

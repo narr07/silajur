@@ -9,6 +9,21 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.5.3",
+		tanggal: "2026-11-28",
+		judul: "Penomoran surat, SPTJM, dan visum foto",
+		ringkasan: "Nomor surat kini urut per jenis dokumen dan tetap bisa diambil tanpa internet. SPTJM sudah bisa diberi nomor, dan foto dokumentasi dicetak lengkap dengan visum.",
+		perubahan: [
+			{ jenis: "baru", teks: "Nomor urut per jenis dokumen: SI, SPTJM, SPD, surat tugas, undangan, dan berita acara masing-masing mulai dari 1 setiap tahun; nomor agenda tetap satu urutan bersama Ceklis SD" },
+			{ jenis: "baru", teks: "Ambil nomor manual saat Google Drive atau internet tidak terhubung: melanjutkan nomor terakhir yang tercatat di komputer ini, tidak pernah mundur atau terulang, lalu dicatat ke Agenda Surat begitu terhubung lagi" },
+			{ jenis: "baru", teks: "Laporan > Cetak SPTJM: nomor bisa diambil dari Agenda Surat dan Nomor/Tanggal DPA SKPD bisa diisi; yang dikosongkan tetap dicetak titik-titik" },
+			{ jenis: "baru", teks: "Cetak Paket SPJ: foto kegiatan, foto barang, dan foto aset dicetak dalam bingkai dengan tanda tangan kepala sekolah dan bendahara di bawahnya" },
+			{ jenis: "perbaikan", teks: "Singkatan unit kerja di nomor surat mengikuti Profil Ceklis SD, jadi nomor dari kedua aplikasi sama" },
+			{ jenis: "perbaikan", teks: "Tanda tangan tidak lagi jatuh sendirian di halaman baru pada dokumen panjang; beberapa baris terakhir ikut turun bersamanya" },
+			{ jenis: "ubah", teks: "Catatan pembaruan tampil rapi memakai komponen Nuxt UI" }
+		]
+	},
+	{
 		versi: "0.5.2",
 		tanggal: "2026-11-28",
 		judul: "Perbaikan Surat BOSP",
