@@ -1,6 +1,6 @@
 import type { AgendaSurat, JenisNaskah, PenomoranLokal, SuratKeluar } from "~/utils/agenda/agendaSurat";
 import type { PengaturanSurat } from "~/utils/bosp/profil";
-import { ambilNomorLokal, catatNomorDokumen, entriSumber, gabungAntrean, ingatAgenda, nomorLokalBerikut, normalisasiAgenda, penomoranLokalKosong, singkatanCeklis, urutkan } from "~/utils/agenda/agendaSurat";
+import { ambilNomorLokal, catatNomorDokumen, entriSumber, gabungAntrean, ingatAgenda, nomorUrutLokalBerikut, normalisasiAgenda, penomoranLokalKosong, singkatanCeklis, urutkan } from "~/utils/agenda/agendaSurat";
 import { pengaturanSuratBawaan, SETTING_SURAT } from "~/utils/bosp/profil";
 
 /** Galat dari Rust saat berkas di Drive berubah sejak dibaca (lihat gdrive.rs). */
@@ -17,6 +17,8 @@ export interface PermintaanNomor {
 	perihal: string
 	tujuan: string
 	manual?: boolean
+	/** Jenis dokumen (mis. "si"): nomor urut (N) berurutan sendiri per jenis & tahun. */
+	urutan: string
 }
 
 /** Permintaan nomor saat tidak terhubung; `noUrut` boleh lebih besar dari usulan (menyamakan buku agenda). */
@@ -139,8 +141,8 @@ export const usePenomoranSurat = () => {
 		return entri;
 	};
 
-	/** Nomor urut berikutnya untuk nomor manual pada tahun itu. */
-	const nomorManualBerikut = (tahun: number) => nomorLokalBerikut(lokal.value, tahun);
+	/** Nomor urut (N) berikutnya untuk nomor manual satu jenis dokumen pada tahun itu. */
+	const nomorManualBerikut = (urutan: string, tahun: number) => nomorUrutLokalBerikut(lokal.value, urutan, tahun);
 
 	/** Sekali per sesi: muat status & agenda agar tombol menampilkan nomor agenda yang sudah diambil. */
 	const termuat = useState<boolean>("agenda-termuat", () => false);

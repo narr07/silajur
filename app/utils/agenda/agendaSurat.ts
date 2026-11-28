@@ -64,6 +64,10 @@ export interface SuratKeluar extends SuratDasar {
 	naskah?: NaskahSurat
 	/** Dokumen lain yang memakai nomor ini, mis. "template:sk-operator" atau "skbm". */
 	sumber?: string
+	/** Jenis dokumen SiLajur (mis. "si", "sptjm"): nomor urut (N) dihitung sendiri per jenis & tahun. */
+	urutan?: string
+	/** Nomor urut (N) di nomor surat untuk jenis dokumen itu; bisa berbeda dari nomor agenda. */
+	noUrut?: number
 }
 
 /** Bentuk naskah yang bisa ditulis langsung dari Agenda Surat. */
@@ -283,15 +287,36 @@ export function usulanNomorKeluar(o: { jenisNaskah: JenisNaskah, kodeKlasifikasi
 export const AWALAN_SUMBER_SILAJUR = "silajur:";
 const POLA_PLACEHOLDER = /(\{[KNSY]\})/;
 const POLA_KARAKTER_REGEX = /[.*+?^${}()|[\]\\]/g;
-const REGEX_PLACEHOLDER: Record<string, string> = { "{K}": "[^/]+", "{N}": "\\d+", "{S}": "(.+?)", "{Y}": "\\d{4}" };
+const REGEX_PLACEHOLDER: Record<string, string> = { "{K}": "[^/]+", "{N}": "\\d+", "{S}": ".+?", "{Y}": "\\d{4}" };
+
+/** Ambil satu bagian (N atau S) dari nomor surat sesuai pola jenis naskahnya; null bila tidak cocok. */
+function bagianNomor(noSurat: string, jenis: JenisNaskah, bagian: "{N}" | "{S}"): string | null {
+	const pola = JENIS_NASKAH[jenis]?.pola ?? "";
+	if (!pola.includes(bagian)) return null;
+	const isi = pola.split(POLA_PLACEHOLDER).map((b) => {
+		const r = REGEX_PLACEHOLDER[b];
+		if (r) return b === bagian ? `(${r})` : r;
+		return b.replace(POLA_KARAKTER_REGEX, "\\$&");
+	}).join("");
+	const hasil = noSurat.trim().match(new RegExp(`^${isi}(?:/M)?$`))?.[1]?.trim();
+	return hasil && !hasil.includes("...") ? hasil : null;
+}
 
 /** Singkatan unit kerja (S) dari nomor surat sesuai pola jenis naskahnya; null bila tidak cocok. */
 export function singkatanDariNomor(noSurat: string, jenis: JenisNaskah): string | null {
-	const pola = JENIS_NASKAH[jenis]?.pola ?? "";
-	if (!pola.includes("{S}")) return null;
-	const isi = pola.split(POLA_PLACEHOLDER).map((b) => REGEX_PLACEHOLDER[b] ?? b.replace(POLA_KARAKTER_REGEX, "\\$&")).join("");
-	const s = noSurat.trim().match(new RegExp(`^${isi}(?:/M)?$`))?.[1]?.trim();
-	return s && !s.includes("...") ? s : null;
+	return bagianNomor(noSurat, jenis, "{S}");
+}
+
+/** Nomor urut (N) sebuah surat: dari `noUrut`, atau dibaca dari nomor suratnya; 0 bila tidak diketahui. */
+export function nomorUrutSurat(s: SuratKeluar): number {
+	const n = Number(s.noUrut);
+	if (Number.isInteger(n) && n > 0) return n;
+	return Number(bagianNomor(s.noSurat, s.jenisNaskah, "{N}")) || 0;
+}
+
+/** Nomor urut (N) berikutnya untuk satu jenis dokumen SiLajur pada tahun itu (mulai dari 1). */
+export function nomorUrutBerikut(list: SuratKeluar[], urutan: string, tahun: number): number {
+	return list.filter((s) => s.urutan === urutan && s.tahun === tahun).reduce((m, s) => Math.max(m, nomorUrutSurat(s)), 0) + 1;
 }
 
 /**
@@ -390,7 +415,7 @@ function normalisasiNaskah(o: Record<string, unknown>): NaskahSurat {
  */
 export function catatNomorDokumen(
 	list: SuratKeluar[],
-	o: { id?: string, sumber: string, jenisNaskah: JenisNaskah, kodeKlasifikasi: string, tglSurat: string, perihal: string, tujuan: string, singkatan: string, manual?: boolean }
+	o: { id?: string, sumber: string, jenisNaskah: JenisNaskah, kodeKlasifikasi: string, tglSurat: string, perihal: string, tujuan: string, singkatan: string, manual?: boolean, urutan?: string }
 ): SuratKeluar {
 	const lama = o.id ? list.find((s) => s.id === o.id) : undefined;
 	const tahun = Number(o.tglSurat.slice(0, 4)) || new Date().getFullYear();
@@ -411,7 +436,13 @@ export function catatNomorDokumen(
 		sumber: o.sumber,
 		diubah: new Date().toISOString()
 	};
-	s.noSurat = usulanNomorKeluar({ jenisNaskah: s.jenisNaskah, kodeKlasifikasi: s.kodeKlasifikasi, noAgenda: s.noAgenda, singkatan: o.singkatan, tahun, manual });
+	// Dokumen SiLajur: N berurutan per jenis dokumen (mis. SI ke-1, ke-2, ...), bukan nomor agenda.
+	if (o.urutan) {
+		const tetap = lama && lama.tahun === tahun && lama.urutan === o.urutan ? nomorUrutSurat(lama) : 0;
+		s.urutan = o.urutan;
+		s.noUrut = tetap || nomorUrutBerikut(list.filter((x) => x.id !== s.id), o.urutan, tahun);
+	}
+	s.noSurat = usulanNomorKeluar({ jenisNaskah: s.jenisNaskah, kodeKlasifikasi: s.kodeKlasifikasi, noAgenda: s.noUrut ?? s.noAgenda, singkatan: o.singkatan, tahun, manual });
 	return s;
 }
 
@@ -420,53 +451,70 @@ export const entriSumber = (list: SuratKeluar[], sumber: string) => list.find((s
 
 /**
  * Catatan penomoran di komputer ini, untuk mengambil nomor saat Google Drive tidak terhubung.
- * `terakhir`: nomor urut tertinggi per tahun yang pernah terlihat (agenda Drive maupun nomor lokal),
- * sehingga nomor manual selalu melanjutkan, tidak pernah mundur atau terulang.
+ * `terakhir`: nomor agenda tertinggi per tahun; `terakhirUrutan`: nomor urut (N) tertinggi per
+ * "tahun:jenis". Keduanya dari agenda Drive maupun nomor lokal, sehingga nomor manual selalu
+ * melanjutkan, tidak pernah mundur atau terulang.
  * `antrean`: nomor yang diambil saat tidak terhubung, dicatat ke Agenda Surat begitu terhubung lagi.
  */
 export interface PenomoranLokal {
 	terakhir: Record<string, number>
+	terakhirUrutan: Record<string, number>
 	singkatanCeklis: string
 	antrean: SuratKeluar[]
 }
 
-export const penomoranLokalKosong = (): PenomoranLokal => ({ terakhir: {}, singkatanCeklis: "", antrean: [] });
+export const penomoranLokalKosong = (): PenomoranLokal => ({ terakhir: {}, terakhirUrutan: {}, singkatanCeklis: "", antrean: [] });
 
-/** Nomor urut berikutnya untuk nomor manual pada tahun itu. */
+const kunciUrutan = (tahun: number, urutan: string) => `${tahun}:${urutan}`;
+
+/** Nomor agenda berikutnya untuk nomor manual pada tahun itu. */
 export function nomorLokalBerikut(lokal: PenomoranLokal, tahun: number): number {
 	return Math.max(lokal.terakhir[String(tahun)] ?? 0, nomorAgendaBerikut(lokal.antrean, tahun) - 1) + 1;
 }
 
-/** Perbarui catatan lokal dari agenda Drive yang baru dimuat (nomor tertinggi per tahun & singkatan Ceklis SD). */
+/** Nomor urut (N) berikutnya untuk nomor manual satu jenis dokumen pada tahun itu. */
+export function nomorUrutLokalBerikut(lokal: PenomoranLokal, urutan: string, tahun: number): number {
+	return Math.max(lokal.terakhirUrutan?.[kunciUrutan(tahun, urutan)] ?? 0, nomorUrutBerikut(lokal.antrean, urutan, tahun) - 1) + 1;
+}
+
+/** Perbarui catatan lokal dari agenda Drive yang baru dimuat (nomor tertinggi & singkatan Ceklis SD). */
 export function ingatAgenda(lokal: PenomoranLokal, keluar: SuratKeluar[]): PenomoranLokal {
 	const terakhir = { ...lokal.terakhir };
+	const terakhirUrutan = { ...lokal.terakhirUrutan };
 	for (const s of keluar) {
 		const k = String(s.tahun);
 		terakhir[k] = Math.max(terakhir[k] ?? 0, s.noAgenda);
+		if (s.urutan) {
+			const ku = kunciUrutan(s.tahun, s.urutan);
+			terakhirUrutan[ku] = Math.max(terakhirUrutan[ku] ?? 0, nomorUrutSurat(s));
+		}
 	}
-	return { ...lokal, terakhir, singkatanCeklis: singkatanCeklis(keluar) ?? lokal.singkatanCeklis };
+	return { ...lokal, terakhir, terakhirUrutan, singkatanCeklis: singkatanCeklis(keluar) ?? lokal.singkatanCeklis };
 }
 
 /**
- * Ambil nomor manual tanpa Agenda Surat. Dokumen yang sudah punya nomor manual memakai nomor
- * urut yang sama; dokumen baru memakai `noUrut` (bila lebih besar) atau nomor urut berikutnya.
+ * Ambil nomor manual tanpa Agenda Surat. Dokumen yang sudah punya nomor manual memakai nomor yang
+ * sama; dokumen baru memakai `noUrut` (bila lebih besar) atau nomor urut berikutnya untuk jenisnya.
  */
 export function ambilNomorLokal(
 	lokal: PenomoranLokal,
-	o: { sumber: string, jenisNaskah: JenisNaskah, kodeKlasifikasi: string, tglSurat: string, perihal: string, tujuan: string, singkatan: string, manual: boolean, noUrut?: number }
+	o: { sumber: string, jenisNaskah: JenisNaskah, kodeKlasifikasi: string, tglSurat: string, perihal: string, tujuan: string, singkatan: string, manual: boolean, urutan: string, noUrut?: number }
 ): { entri: SuratKeluar, lokal: PenomoranLokal } {
 	const lama = entriSumber(lokal.antrean, o.sumber);
 	const entri = catatNomorDokumen(lokal.antrean, { ...o, id: lama?.id });
 	if (!lama || lama.tahun !== entri.tahun) {
-		entri.noAgenda = Math.max(nomorLokalBerikut(lokal, entri.tahun), o.noUrut ?? 0);
-		entri.noSurat = usulanNomorKeluar({ ...entri, singkatan: o.singkatan, tahun: entri.tahun });
+		entri.noAgenda = nomorLokalBerikut(lokal, entri.tahun);
+		entri.noUrut = Math.max(nomorUrutLokalBerikut(lokal, o.urutan, entri.tahun), o.noUrut ?? 0);
+		entri.noSurat = usulanNomorKeluar({ ...entri, noAgenda: entri.noUrut, singkatan: o.singkatan, tahun: entri.tahun });
 	}
 	const k = String(entri.tahun);
+	const ku = kunciUrutan(entri.tahun, o.urutan);
 	return {
 		entri,
 		lokal: {
 			...lokal,
 			terakhir: { ...lokal.terakhir, [k]: Math.max(lokal.terakhir[k] ?? 0, entri.noAgenda) },
+			terakhirUrutan: { ...lokal.terakhirUrutan, [ku]: Math.max(lokal.terakhirUrutan?.[ku] ?? 0, entri.noUrut ?? 0) },
 			antrean: urutkan([...lokal.antrean.filter((x) => x.id !== entri.id), entri])
 		}
 	};

@@ -109,36 +109,63 @@ describe("nomor manual saat tidak terhubung", () => {
 		tujuan: "Bank",
 		singkatan: "SDN1",
 		manual: false,
+		urutan: "si",
 		noUrut: o.noUrut
 	});
 
-	test("melanjutkan nomor tertinggi dari agenda dan selalu bertambah", () => {
+	test("nomor urut per jenis dokumen, selalu bertambah; nomor agenda tetap bersama", () => {
 		let lokal = ingatAgenda(penomoranLokalKosong(), [entri("000/41/SDN1/2026", { noAgenda: 41 })]);
 		const a = ambilNomorLokal(lokal, minta("silajur:si:a"));
-		expect(a.entri.noSurat).toBe("900.1/42/SDN1/2026");
+		expect(a.entri.noSurat).toBe("900.1/1/SDN1/2026");
+		expect(a.entri.noAgenda).toBe(42);
 		lokal = a.lokal;
 		const b = ambilNomorLokal(lokal, minta("silajur:si:b"));
+		expect(b.entri.noUrut).toBe(2);
 		expect(b.entri.noAgenda).toBe(43);
 		// Dokumen yang sama memakai nomor yang sama.
-		expect(ambilNomorLokal(b.lokal, minta("silajur:si:a")).entri.noAgenda).toBe(42);
+		expect(ambilNomorLokal(b.lokal, minta("silajur:si:a")).entri.noUrut).toBe(1);
 	});
 
 	test("nomor urut boleh dinaikkan tetapi tidak bisa diturunkan", () => {
-		const lokal = ingatAgenda(penomoranLokalKosong(), [entri("000/10/SDN1/2026", { noAgenda: 10 })]);
-		expect(ambilNomorLokal(lokal, minta("silajur:x", { noUrut: 15 })).entri.noAgenda).toBe(15);
-		expect(ambilNomorLokal(lokal, minta("silajur:x", { noUrut: 3 })).entri.noAgenda).toBe(11);
+		const lokal = ingatAgenda(penomoranLokalKosong(), [entri("900/10/SDN1/2026", { noAgenda: 30, urutan: "si", sumber: "silajur:si:lama" })]);
+		expect(ambilNomorLokal(lokal, minta("silajur:x", { noUrut: 15 })).entri.noUrut).toBe(15);
+		expect(ambilNomorLokal(lokal, minta("silajur:x", { noUrut: 3 })).entri.noUrut).toBe(11);
 	});
 
 	test("tahun baru mulai dari 1 dan singkatan Ceklis SD diingat", () => {
 		const lokal = ingatAgenda(penomoranLokalKosong(), [entri("000/41/SDN1/2026", { noAgenda: 41 })]);
 		expect(lokal.singkatanCeklis).toBe("SDN1");
-		expect(ambilNomorLokal(lokal, minta("silajur:y", { tglSurat: "2027-01-05" })).entri.noAgenda).toBe(1);
+		const baru = ambilNomorLokal(lokal, minta("silajur:y", { tglSurat: "2027-01-05" })).entri;
+		expect([baru.noAgenda, baru.noUrut]).toEqual([1, 1]);
 	});
 
 	test("antrean digabung ke agenda, entri dengan sumber sama diganti", () => {
 		const agenda = [entri("000/5/SDN1/2026", { noAgenda: 5, id: "lama", sumber: "silajur:si:a" }), entri("000/6/SDN1/2026", { noAgenda: 6 })];
 		const { lokal } = ambilNomorLokal(ingatAgenda(penomoranLokalKosong(), agenda), minta("silajur:si:a"));
 		const gabung = gabungAntrean(agenda, lokal.antrean);
-		expect(gabung.map((s) => s.noAgenda)).toEqual([7, 6]);
+		expect(gabung.map((s) => [s.noAgenda, s.noUrut])).toEqual([[7, 1], [6, undefined]]);
+	});
+});
+
+describe("nomor urut per jenis dokumen saat terhubung", () => {
+	const minta = (sumber: string, urutan: string) => ({ sumber, jenisNaskah: "surat" as const, kodeKlasifikasi: "900.1", tglSurat: "2026-11-20", perihal: "", tujuan: "", singkatan: "SDN1", urutan });
+
+	test("SI mulai dari 1 dan naik sendiri, terpisah dari nomor agenda dan jenis lain", () => {
+		let list = [entri("000/1/SDN1/2026", { noAgenda: 1 }), entri("000/2/SDN1/2026", { noAgenda: 2 })];
+		const si1 = catatNomorDokumen(list, minta("silajur:si:a", "si"));
+		expect([si1.noAgenda, si1.noSurat]).toEqual([3, "900.1/1/SDN1/2026"]);
+		list = [...list, si1];
+		const spd = catatNomorDokumen(list, minta("silajur:sppd:k:spd", "spd"));
+		expect(spd.noSurat).toBe("900.1/1/SDN1/2026");
+		list = [...list, spd];
+		const si2 = catatNomorDokumen(list, minta("silajur:si:b", "si"));
+		expect([si2.noAgenda, si2.noUrut]).toEqual([5, 2]);
+		// Mengambil ulang dokumen yang sama tetap nomor 1.
+		expect(catatNomorDokumen([...list, si2], { ...minta("silajur:si:a", "si"), id: si1.id }).noUrut).toBe(1);
+	});
+
+	test("nomor urut lama tanpa kolom noUrut dibaca dari nomor suratnya", () => {
+		const list = [entri("900.1/7/SDN1/2026", { noAgenda: 20, urutan: "si" })];
+		expect(catatNomorDokumen(list, minta("silajur:si:c", "si")).noUrut).toBe(8);
 	});
 });

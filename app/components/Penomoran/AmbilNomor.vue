@@ -29,8 +29,8 @@
 					</UFormField>
 					<UFormField
 						v-if="offline && !entriTertundaTahunIni"
-						label="Nomor urut (N)"
-						:help="berikut > 1 ? `Melanjutkan nomor ${berikut - 1} yang terakhir tercatat di komputer ini. Boleh dinaikkan agar sama dengan buku agenda, tidak bisa diturunkan.` : 'Komputer ini belum pernah memuat Agenda Surat. Samakan dengan nomor berikutnya di buku agenda.'"
+						label="Nomor urut (N) jenis dokumen ini"
+						:help="berikut > 1 ? `Melanjutkan nomor ${berikut - 1}, nomor terakhir jenis dokumen ini yang tercatat di komputer ini. Boleh dinaikkan agar sama dengan buku agenda, tidak bisa diturunkan.` : 'Nomor pertama jenis dokumen ini tahun ini. Bila sudah ada di buku agenda, naikkan sesuai urutannya.'"
 					>
 						<UInputNumber v-model="noUrut" :min="berikut" class="w-40" />
 					</UFormField>
@@ -67,7 +67,9 @@
 		tglSurat: string
 		tujuan?: string
 		jenisNaskah?: JenisNaskah
-	}>(), { tujuan: "Arsip sekolah", jenisNaskah: "surat" });
+		/** Jenis dokumen untuk nomor urut (N); bawaan = awalan `sumber` (mis. "si" dari "si:<id>"). */
+		urutan?: string
+	}>(), { tujuan: "Arsip sekolah", jenisNaskah: "surat", urutan: undefined });
 
 	const nomor = defineModel<string>("nomor", { required: true });
 
@@ -78,11 +80,13 @@
 	});
 
 	const sumberLengkap = computed(() => `${AWALAN_SUMBER_SILAJUR}${props.sumber}`);
+	/** Nomor urut (N) berurutan sendiri per jenis dokumen, mis. SI ke-1, ke-2, ... setiap tahun. */
+	const urutanPakai = computed(() => props.urutan || props.sumber.split(":")[0] || "lain");
 	const entriTertunda = computed(() => entriSumber(antrean.value, sumberLengkap.value));
 	const entri = computed(() => entriTertunda.value ?? entriSumber(keluar.value, sumberLengkap.value));
 	const labelTombol = computed(() => {
-		if (entriTertunda.value) return `Manual No. ${entriTertunda.value.noAgenda} · menunggu Agenda`;
-		return entri.value ? `Agenda No. ${entri.value.noAgenda} · perbarui` : "Ambil nomor dari Agenda";
+		if (entriTertunda.value) return `Nomor ${entriTertunda.value.noUrut ?? entriTertunda.value.noAgenda} manual · menunggu Agenda`;
+		return entri.value ? `Nomor ${entri.value.noUrut ?? entri.value.noAgenda} · Agenda No. ${entri.value.noAgenda} · perbarui` : "Ambil nomor dari Agenda";
 	});
 
 	const open = ref(false);
@@ -104,12 +108,12 @@
 	const tglPakai = computed(() => props.tglSurat || new Date().toISOString().slice(0, 10));
 	const tahun = computed(() => Number(tglPakai.value.slice(0, 4)));
 	const entriTertundaTahunIni = computed(() => (entriTertunda.value?.tahun === tahun.value ? entriTertunda.value : undefined));
-	const berikut = computed(() => nomorManualBerikut(tahun.value));
+	const berikut = computed(() => nomorManualBerikut(urutanPakai.value, tahun.value));
 	const noUrut = ref(1);
 	const pratinjau = computed(() => usulanNomorKeluar({
 		jenisNaskah: jenis.value,
 		kodeKlasifikasi: kode.value,
-		noAgenda: entriTertundaTahunIni.value?.noAgenda ?? Math.max(noUrut.value || 0, berikut.value),
+		noAgenda: entriTertundaTahunIni.value?.noUrut ?? Math.max(noUrut.value || 0, berikut.value),
 		singkatan: singkatan.value,
 		tahun: tahun.value,
 		manual: manual.value
@@ -139,7 +143,8 @@
 		tglSurat: tglPakai.value,
 		perihal: props.perihal,
 		tujuan: props.tujuan,
-		manual: manual.value
+		manual: manual.value,
+		urutan: urutanPakai.value
 	});
 
 	const ambil = async () => {

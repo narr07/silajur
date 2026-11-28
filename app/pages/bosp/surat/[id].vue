@@ -41,6 +41,7 @@
 								v-if="nomorSurat[f.key]"
 								v-model:nomor="nilai[f.key]!"
 								:sumber="nomorSurat[f.key]!.sumber"
+								:urutan="nomorSurat[f.key]!.urutan"
 								:perihal="nomorSurat[f.key]!.perihal"
 								:tgl-surat="nomorSurat[f.key]!.tgl"
 								:jenis-naskah="nomorSurat[f.key]!.jenis"
@@ -110,12 +111,12 @@
 	 * Kolom nomor yang bisa diambil dari Agenda Surat. Dokumen RKAS (satuan maupun paket) berbagi
 	 * nomor per tahun anggaran, jadi mengambil dari paket atau dokumen satuan memakai entri yang sama.
 	 */
-	const nomorSurat = computed<Record<string, { sumber: string, perihal: string, tgl: string, jenis: JenisNaskah }>>(() => {
+	const nomorSurat = computed<Record<string, { sumber: string, urutan: string, perihal: string, tgl: string, jenis: JenisNaskah }>>(() => {
 		const v = nilai.value;
 		return {
-			nomorUndangan: { sumber: `bosp:rkas:${ta.value}:undangan`, perihal: `Undangan Rapat Penyusunan RKAS TA ${v.ta ?? ta.value}`, tgl: v.tglSurat ?? "", jenis: "surat" },
-			nomorBa: { sumber: `bosp:rkas:${ta.value}:ba`, perihal: `Berita Acara Penyusunan RKAS TA ${v.ta ?? ta.value}`, tgl: v.tglRapat ?? "", jenis: "berita-acara" },
-			...(id === "sk-tim-bosp" ? { nomor: { sumber: `bosp:sk-tim-bosp:${ta.value}`, perihal: `SK Tim Pengelola Dana BOSP TA ${v.ta ?? ta.value}`, tgl: v.tgl ?? "", jenis: "keputusan" as const } } : {})
+			nomorUndangan: { sumber: `bosp:rkas:${ta.value}:undangan`, urutan: "undangan-rkas", perihal: `Undangan Rapat Penyusunan RKAS TA ${v.ta ?? ta.value}`, tgl: v.tglSurat ?? "", jenis: "surat" },
+			nomorBa: { sumber: `bosp:rkas:${ta.value}:ba`, urutan: "ba-rkas", perihal: `Berita Acara Penyusunan RKAS TA ${v.ta ?? ta.value}`, tgl: v.tglRapat ?? "", jenis: "berita-acara" },
+			...(id === "sk-tim-bosp" ? { nomor: { sumber: `bosp:sk-tim-bosp:${ta.value}`, urutan: "sk-tim-bosp", perihal: `SK Tim Pengelola Dana BOSP TA ${v.ta ?? ta.value}`, tgl: v.tgl ?? "", jenis: "keputusan" as const } } : {})
 		};
 	});
 
