@@ -124,6 +124,8 @@
 		await load();
 		const tersimpan = await api.settingsGet<Values>(settingIsianSurat(ta.value, id)).catch(() => null);
 		nilai.value = { ...nilaiAwal(dok.fields, profil.value, ta.value), ...tersimpan };
+		// Tunggu watcher pengisian awal lewat dulu supaya membuka halaman tidak ikut menyimpan isian bawaan.
+		await nextTick();
 		siap.value = true;
 	};
 

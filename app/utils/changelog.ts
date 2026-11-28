@@ -9,6 +9,15 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.5.2",
+		tanggal: "2026-11-28",
+		judul: "Perbaikan Surat BOSP",
+		ringkasan: "Perbaikan kecil pada menu Surat BOSP.",
+		perubahan: [
+			{ jenis: "perbaikan", teks: "Membuka surat di Administrasi BOSP > Surat BOSP tidak lagi langsung menyimpan isian bawaan; isian baru tersimpan setelah diubah, sehingga surat yang belum pernah diisi tetap mengikuti data terbaru dari Pengaturan" }
+		]
+	},
+	{
 		versi: "0.5.1",
 		tanggal: "2026-11-28",
 		judul: "Kelengkapan SPJ sesuai daftar kabupaten",
