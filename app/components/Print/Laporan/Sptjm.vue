@@ -6,10 +6,10 @@
 				SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK
 			</p>
 			<p class="text-center mb-4">
-				Nomor: ....................................
+				Nomor: {{ nomor?.trim() || TITIK }}
 			</p>
 			<p>Yang bertanda tangan di bawah ini:</p>
-			<PrintFields class="my-2 ml-4" label-width="14rem" :rows="[['Nama Sekolah', sekolah?.nama], ['Kode Sekolah (NPSN)', sekolah?.npsn], ['Nomor/Tanggal DPA SKPD', '....................................'], ['Kegiatan', fundLabel]]" />
+			<PrintFields class="my-2 ml-4" label-width="14rem" :rows="[['Nama Sekolah', sekolah?.nama], ['Kode Sekolah (NPSN)', sekolah?.npsn], ['Nomor/Tanggal DPA SKPD', dpa?.trim() || TITIK], ['Kegiatan', fundLabel]]" />
 			<p class="text-justify">
 				Menyatakan bahwa saya bertanggung jawab penuh atas segala penerimaan dan pengeluaran yang telah dilaksanakan
 				dan dimanfaatkan untuk membiayai kegiatan sesuai petunjuk teknis pada periode <b>{{ periodLabel }}</b>
@@ -108,7 +108,9 @@
 </template>
 
 <script lang="ts" setup>
-	const props = defineProps<{ s: PeriodSummary, fundLabel: string, periodLabel: string }>();
+	/** `nomor`/`dpa` kosong: dicetak titik-titik untuk ditulis tangan. */
+	const props = defineProps<{ s: PeriodSummary, fundLabel: string, periodLabel: string, nomor?: string, dpa?: string }>();
+	const TITIK = "....................................";
 	const { pengaturan, sekolah } = useDocContext();
 
 	const saldoAwal = computed(() => props.s.saldoAwalBank + props.s.saldoAwalTunai);
