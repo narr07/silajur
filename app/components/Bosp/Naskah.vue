@@ -105,7 +105,7 @@
 					</tbody>
 				</table>
 
-				<div v-else-if="b.t === 'sign'" class="mt-4 mb-2 flex break-inside-avoid">
+				<div v-else-if="b.t === 'sign'" class="ttd-blok mt-4 mb-2 flex">
 					<div v-for="(s, si) in signColumns(b)" :key="si" class="flex-1" :class="s?.rata === 'left' ? 'text-left' : 'text-center'">
 						<template v-if="s">
 							<p v-for="(l, li) in lines(s.atas || '')" :key="`a${li}`" class="whitespace-pre">

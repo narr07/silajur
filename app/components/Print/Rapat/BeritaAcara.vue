@@ -47,7 +47,7 @@
 			<PrintTandaTangan :signers="signers" />
 
 			<!-- Bila pimpinan rapat bukan kepala sekolah, kepala sekolah ikut mengetahui -->
-			<div v-if="perluMengetahui" class="mengetahui">
+			<div v-if="perluMengetahui" class="mengetahui ttd-blok">
 				<p>Mengetahui,</p>
 				<p>{{ jabatanKepala(sekolah?.nama) }}</p>
 				<p class="nama">

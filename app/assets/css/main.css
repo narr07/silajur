@@ -119,6 +119,17 @@
 	break-inside: avoid;
 }
 
+/* Tanda tangan tidak boleh sendirian di halaman baru. Blok ttd menempel ke isi di atasnya, dan
+   dua baris terakhir setiap tabel ikut turun bersamanya, jadi ttd selalu ditemani minimal tiga
+   baris isi (sudah diuji di mesin cetak Edge/WebView2). */
+.print-page .ttd-blok {
+	break-inside: avoid;
+	break-before: avoid;
+}
+.print-page tr:nth-last-child(-n + 2) {
+	break-before: avoid;
+}
+
 /* Nama/isian kosong di dokumen cetak: garis untuk ditulis tangan */
 .garis-isi {
 	display: inline-block;

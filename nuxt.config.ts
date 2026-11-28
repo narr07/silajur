@@ -90,7 +90,9 @@ export default defineNuxtConfig({
 	},
 	ui: {
 		// Pakai font sistem, tanpa @nuxt/fonts (aplikasi harus jalan offline)
-		fonts: false
+		fonts: false,
+		// Komponen Prose* untuk merender catatan rilis (tanpa @nuxtjs/mdc).
+		prose: true
 	},
 	vite: {
 		clearScreen: false,

@@ -68,7 +68,14 @@
 				<p class="self-start text-[10pt] font-bold">
 					Lampiran {{ it.g.noBukti || "" }} · {{ f.dok }}
 				</p>
-				<img :src="f.data" :alt="f.nama" class="max-h-[240mm] max-w-full object-contain">
+				<!-- Foto dokumentasi: di dalam bingkai, visum kepala sekolah & bendahara di luar bingkai -->
+				<template v-if="f.visum">
+					<div class="flex w-full items-center justify-center border border-black p-[3mm]">
+						<img :src="f.data" :alt="f.nama" class="max-h-[180mm] max-w-full object-contain">
+					</div>
+					<PrintTandaTangan class="w-full" :tanggal="tanggalPanjang(it.g.tanggal)" />
+				</template>
+				<img v-else :src="f.data" :alt="f.nama" class="max-h-[240mm] max-w-full object-contain">
 			</div>
 		</PrintSheet>
 	</template>

@@ -126,7 +126,7 @@
 				</tbody>
 			</table>
 
-			<div v-if="book.kind === 'umum'" class="mt-3 break-inside-avoid">
+			<div v-if="book.kind === 'umum'" class="ttd-blok mt-3">
 				<p>Pada tanggal {{ tanggalTtd }}, buku ditutup dengan posisi sebagai berikut:</p>
 				<PrintFields
 					class="ml-6"

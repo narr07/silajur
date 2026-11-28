@@ -8,22 +8,23 @@
 	>
 		<template #body>
 			<div class="space-y-3">
-				<div v-if="catatan.length" class="max-h-72 space-y-2 overflow-auto rounded-md bg-elevated p-3 text-sm">
+				<!-- Catatan rilis dirender dengan komponen Prose Nuxt UI dari blok terurai (tanpa v-html). -->
+				<div v-if="catatan.length" class="max-h-72 overflow-auto rounded-md bg-elevated px-4 py-3 text-sm text-default">
 					<template v-for="(b, i) in catatan" :key="i">
-						<p v-if="b.jenis === 'judul'" class="font-semibold text-highlighted">
+						<ProseH4 v-if="b.jenis === 'judul'" class="mb-2 mt-0 text-base">
 							<LayoutTeksCatatan :segmen="b.segmen" />
-						</p>
-						<p v-else-if="b.jenis === 'bagian'" class="pt-1 text-xs font-semibold uppercase tracking-wide text-primary">
+						</ProseH4>
+						<ProseH4 v-else-if="b.jenis === 'bagian'" class="mb-1 mt-4 text-sm text-primary">
 							<LayoutTeksCatatan :segmen="b.segmen" />
-						</p>
-						<ul v-else-if="b.jenis === 'daftar'" class="list-disc space-y-1 pl-5 text-default">
-							<li v-for="(it, j) in b.item" :key="j">
+						</ProseH4>
+						<ProseUl v-else-if="b.jenis === 'daftar'" class="my-2">
+							<ProseLi v-for="(it, j) in b.item" :key="j" class="my-1 leading-6">
 								<LayoutTeksCatatan :segmen="it" />
-							</li>
-						</ul>
-						<p v-else class="text-default">
+							</ProseLi>
+						</ProseUl>
+						<ProseP v-else class="my-2 leading-6">
 							<LayoutTeksCatatan :segmen="b.segmen" />
-						</p>
+						</ProseP>
 					</template>
 				</div>
 				<p v-else class="text-sm text-muted">

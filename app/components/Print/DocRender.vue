@@ -99,7 +99,7 @@
 				/>
 				<div
 					v-else-if="b.type === 'ttd'"
-					class="mt-5 grid text-center break-inside-avoid"
+					class="ttd-blok mt-5 grid text-center"
 					:style="{ gridTemplateColumns: `repeat(${ttdCols(b)}, minmax(0, 1fr))` }"
 				>
 					<div v-for="(s, i) in b.kolom" :key="i" class="flex flex-col items-center px-2" :class="ttdPos(b, i)">

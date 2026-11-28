@@ -335,10 +335,13 @@
 					return i < 0 ? 99 : i;
 				};
 				for (const f of [...milik].sort((a, b) => urut(a) - urut(b))) {
-					const dok = labelDok(r, data.value.berkas[f.id] ?? "nota");
+					const idDok = data.value.berkas[f.id] ?? "nota";
+					const dok = labelDok(r, idDok);
+					// Foto dokumentasi (kegiatan, barang, aset) wajib divisum kepala sekolah & bendahara.
+					const visum = idDok.startsWith("foto-");
 					const halaman = await halamanBerkas(f).catch(() => []);
 					if (!halaman.length) gagal.push({ nama: namaBerkas(f), dok });
-					halaman.forEach((isi, i) => gambar.push({ id: `${f.id}-${i}`, nama: halaman.length > 1 ? `${namaBerkas(f)} (hal. ${i + 1}/${halaman.length})` : namaBerkas(f), dok, data: isi }));
+					halaman.forEach((isi, i) => gambar.push({ id: `${f.id}-${i}`, nama: halaman.length > 1 ? `${namaBerkas(f)} (hal. ${i + 1}/${halaman.length})` : namaBerkas(f), dok, data: isi, visum }));
 				}
 				const berkasDokMap: Record<string, string[]> = {};
 				for (const f of milik) (berkasDokMap[data.value.berkas[f.id] ?? "nota"] ??= []).push(namaBerkas(f));

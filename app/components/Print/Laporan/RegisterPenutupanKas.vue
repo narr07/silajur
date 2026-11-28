@@ -102,7 +102,7 @@
 				{{ penjelasan }}
 			</p>
 
-			<div class="ttd">
+			<div class="ttd ttd-blok">
 				<div>
 					<p>&nbsp;</p>
 					<p>Yang diperiksa,</p>
@@ -224,7 +224,7 @@
 				]"
 			/>
 
-			<div class="ttd">
+			<div class="ttd ttd-blok">
 				<div>
 					<p>&nbsp;</p>
 					<p>Yang diperiksa,</p>

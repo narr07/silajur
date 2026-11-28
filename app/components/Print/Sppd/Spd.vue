@@ -130,7 +130,7 @@
 				* Coret yang tidak perlu
 			</p>
 
-			<div class="ppk mt-6">
+			<div class="ppk ttd-blok mt-6">
 				<PrintFields
 					class="border-b border-black w-full"
 					label-width="6.5rem"
@@ -191,7 +191,7 @@
 				</tbody>
 			</table>
 
-			<div class="ppk mt-6">
+			<div class="ppk ttd-blok mt-6">
 				<p>Pejabat Pembuat Komitmen</p>
 				<p class="mt-[20mm]">
 					{{ kepala?.kepalaSekolah }}

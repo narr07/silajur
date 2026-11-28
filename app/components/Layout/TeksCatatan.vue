@@ -1,7 +1,8 @@
+<!-- eslint-disable vue/singleline-html-element-content-newline -- isi multi-baris menambah spasi sebelum tanda baca -->
 <template>
 	<template v-for="(s, i) in segmen" :key="i">
-		<b v-if="s.tebal" class="font-semibold text-highlighted">{{ s.teks }}</b>
-		<code v-else-if="s.kode" class="rounded bg-accented px-1 font-mono text-xs">{{ s.teks }}</code>
+		<ProseStrong v-if="s.tebal" class="font-semibold text-highlighted">{{ s.teks }}</ProseStrong>
+		<ProseCode v-else-if="s.kode" class="text-xs">{{ s.teks }}</ProseCode>
 		<span v-else>{{ s.teks }}</span>
 	</template>
 </template>

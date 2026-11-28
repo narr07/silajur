@@ -1,6 +1,6 @@
 <template>
 	<!-- Tabel agar semua kolom sejajar per baris: judul (rata bawah), ruang ttd, nama, NIP -->
-	<table class="ttd mt-8 text-[10pt] break-inside-avoid">
+	<table class="ttd ttd-blok mt-8 text-[10pt]">
 		<colgroup>
 			<col v-for="(_, i) in kolom" :key="i" :style="{ width: `${100 / kolom.length}%` }">
 		</colgroup>

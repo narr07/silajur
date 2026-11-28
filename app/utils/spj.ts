@@ -265,6 +265,7 @@ export interface ItemPaketSpj {
 	status: StatusSpj
 	/** Berkas unggahan per id dokumen (untuk keterangan). */
 	berkasDok: Record<string, string[]>
-	gambar: { id: string, nama: string, dok: string, data: string }[]
+	/** `visum`: foto dokumentasi yang dicetak dalam bingkai dengan ttd kepala sekolah & bendahara. */
+	gambar: { id: string, nama: string, dok: string, data: string, visum: boolean }[]
 	pdf: { nama: string, dok: string }[]
 }
