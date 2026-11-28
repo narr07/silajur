@@ -1,6 +1,6 @@
 import type { JenisNaskah, SuratKeluar } from "~/utils/agenda/agendaSurat";
 import type { PengaturanSurat } from "~/utils/bosp/profil";
-import { catatNomorDokumen, entriSumber, normalisasiAgenda, urutkan } from "~/utils/agenda/agendaSurat";
+import { catatNomorDokumen, entriSumber, normalisasiAgenda, singkatanCeklis, urutkan } from "~/utils/agenda/agendaSurat";
 import { pengaturanSuratBawaan, SETTING_SURAT } from "~/utils/bosp/profil";
 
 /** Galat dari Rust saat berkas di Drive berubah sejak dibaca (lihat gdrive.rs). */
@@ -25,7 +25,11 @@ export const usePenomoranSurat = () => {
 	const { school } = useArkas();
 	const status = useState<StatusGoogle | null>("google-status", () => null);
 	const keluar = useState<SuratKeluar[]>("agenda-keluar", () => []);
-	const singkatan = useState<string>("penomoran-singkatan", () => pengaturanSuratBawaan().kodeSurat);
+	/** Singkatan unit kerja (S) yang diisi di SiLajur (Surat BOSP); cadangan bila Ceklis SD belum punya surat. */
+	const singkatanLokal = useState<string>("penomoran-singkatan", () => pengaturanSuratBawaan().kodeSurat);
+	/** Singkatan dari surat Ceklis SD di agenda bersama; diutamakan agar kedua aplikasi seragam. */
+	const singkatanAgenda = computed(() => singkatanCeklis(keluar.value));
+	const singkatan = computed(() => singkatanAgenda.value ?? singkatanLokal.value);
 	const memuat = ref(false);
 
 	const npsn = computed(() => (school.value?.npsn ?? "").trim());
@@ -38,7 +42,7 @@ export const usePenomoranSurat = () => {
 			status.value = null;
 		}
 		const s = await api.settingsGet<PengaturanSurat>(SETTING_SURAT).catch(() => null);
-		singkatan.value = s?.kodeSurat || pengaturanSuratBawaan().kodeSurat;
+		singkatanLokal.value = s?.kodeSurat || pengaturanSuratBawaan().kodeSurat;
 	};
 
 	const masuk = async () => {
@@ -85,7 +89,7 @@ export const usePenomoranSurat = () => {
 			if (!hasil) break;
 			const { agenda, versi } = hasil;
 			const lama = entriSumber(agenda.keluar, p.sumber);
-			const s = catatNomorDokumen(agenda.keluar, { ...p, id: lama?.id, singkatan: singkatan.value });
+			const s = catatNomorDokumen(agenda.keluar, { ...p, id: lama?.id, singkatan: singkatanCeklis(agenda.keluar) ?? singkatanLokal.value });
 			const daftar = urutkan([...agenda.keluar.filter((x) => x.id !== s.id), s]);
 			const isi = { ...agenda, npsn: npsn.value, sekolah: agenda.sekolah || school.value?.nama || "", keluar: daftar, diperbarui: new Date().toISOString() };
 			try {
@@ -99,5 +103,5 @@ export const usePenomoranSurat = () => {
 		throw new Error("Agenda Surat sedang diubah dari komputer lain. Coba lagi sebentar.");
 	};
 
-	return { status, keluar, singkatan, npsn, siap, memuat, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, pastikanTermuat, ambilNomor };
+	return { status, keluar, singkatan, singkatanAgenda, singkatanLokal, npsn, siap, memuat, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, pastikanTermuat, ambilNomor };
 };

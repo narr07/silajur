@@ -1,7 +1,8 @@
 // Penomoran SiLajur memakai JSON Agenda Surat yang sama dengan Ceklis SD.
 
+import type { SuratKeluar } from "../app/utils/agenda/agendaSurat";
 import { describe, expect, test } from "bun:test";
-import { catatNomorDokumen, entriSumber, FORMAT_AGENDA, normalisasiAgenda, usulanNomorKeluar } from "../app/utils/agenda/agendaSurat";
+import { catatNomorDokumen, entriSumber, FORMAT_AGENDA, normalisasiAgenda, singkatanCeklis, singkatanDariNomor, usulanNomorKeluar } from "../app/utils/agenda/agendaSurat";
 import { KLASIFIKASI_ARSIP } from "../app/utils/agenda/klasifikasiArsip";
 
 /** Contoh JSON seperti yang ditulis Ceklis SD (surat dengan naskah & lampiran, kolom versi baru). */
@@ -53,5 +54,47 @@ describe("penomoran bersama Ceklis SD", () => {
 	test("pola SE 7/2025 dan data klasifikasi Perbup 25/2023", () => {
 		expect(usulanNomorKeluar({ jenisNaskah: "berita-acara", kodeKlasifikasi: "900.1", noAgenda: 3, singkatan: "SDN1", tahun: 2026, manual: true })).toBe("900.1/BA.3/SDN1/2026/M");
 		expect(KLASIFIKASI_ARSIP.find(([k]) => k === "400.3.5.5")?.[1]).toBe("Bantuan Operasional Sekolah (BOS)");
+	});
+});
+
+describe("singkatan unit kerja dari Ceklis SD", () => {
+	const entri = (noSurat: string, o: Partial<SuratKeluar> = {}): SuratKeluar => ({
+		id: noSurat,
+		noAgenda: 1,
+		tahun: 2026,
+		noSurat,
+		tglSurat: "2026-11-01",
+		perihal: "",
+		sifat: "Biasa",
+		jumlahLampiran: "",
+		keterangan: "",
+		lampiran: [],
+		dibuat: "",
+		diubah: "",
+		tujuan: "",
+		jenisNaskah: "surat",
+		kodeKlasifikasi: "",
+		manual: false,
+		...o
+	} as SuratKeluar);
+
+	test("membaca S dari setiap pola jenis naskah", () => {
+		expect(singkatanDariNomor("000.1.5/12/SDN1/2026", "surat")).toBe("SDN1");
+		expect(singkatanDariNomor("000.1.5/12/SDN-Teja2/2026/M", "surat")).toBe("SDN-Teja2");
+		expect(singkatanDariNomor("800/Kep.3-SDN1/2026", "keputusan")).toBe("SDN1");
+		expect(singkatanDariNomor("000/BA.4/SDN1/2026", "berita-acara")).toBe("SDN1");
+		expect(singkatanDariNomor("5 TAHUN 2026", "surat-edaran")).toBeNull();
+		expect(singkatanDariNomor(".../.../.../2026", "surat")).toBeNull();
+		expect(singkatanDariNomor("nomor bebas", "surat")).toBeNull();
+	});
+
+	test("memakai surat Ceklis SD terbaru dan melewati surat SiLajur", () => {
+		const keluar = [
+			entri("000/1/LAMA/2026", { noAgenda: 1 }),
+			entri("000/2/SDN1/2026", { noAgenda: 2, sumber: "template:sk-operator" }),
+			entri("000/3/SD/2026", { noAgenda: 3, sumber: "si:abc" })
+		];
+		expect(singkatanCeklis(keluar)).toBe("SDN1");
+		expect(singkatanCeklis([entri("000/3/SD/2026", { sumber: "sptjm:2026" })])).toBeNull();
 	});
 });

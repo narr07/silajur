@@ -29,7 +29,7 @@
 					</UFormField>
 					<UCheckbox v-model="manual" label="Dinomori manual di luar SRIKANDI (/M)" />
 					<p class="text-xs text-muted">
-						Perihal: <span class="text-default">{{ perihal || "-" }}</span> · tanggal {{ tglSurat || "hari ini" }} · singkatan unit kerja (S): <span class="font-mono">{{ singkatan }}</span>
+						Perihal: <span class="text-default">{{ perihal || "-" }}</span> · tanggal {{ tglSurat || "hari ini" }} · singkatan unit kerja (S): <span class="font-mono">{{ singkatan }}</span> {{ singkatanAgenda ? "(dari Ceklis SD)" : "(dari Surat BOSP; Ceklis SD belum punya surat di agenda)" }}
 					</p>
 				</div>
 			</template>
@@ -59,7 +59,7 @@
 
 	const nomor = defineModel<string>("nomor", { required: true });
 
-	const { status, keluar, singkatan, siap, muatStatus, muatAgenda, pastikanTermuat, ambilNomor } = usePenomoranSurat();
+	const { status, keluar, singkatan, singkatanAgenda, siap, muatStatus, muatAgenda, pastikanTermuat, ambilNomor } = usePenomoranSurat();
 	const toast = useToast();
 	onMounted(() => {
 		pastikanTermuat().catch(() => {});

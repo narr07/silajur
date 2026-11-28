@@ -13,7 +13,7 @@
 
 			<UCard>
 				<div class="flex flex-wrap items-end gap-3">
-					<UFormField label="Singkatan unit kerja (S) di nomor surat" help="Pola SE Bupati Majalengka 7/2025: K/N/S/Y, mis. 000.1.5/12/SDN1/2026. Samakan dengan Profil di Ceklis SD." class="w-80">
+					<UFormField label="Singkatan unit kerja (S) di nomor surat" help="Pola SE Bupati Majalengka 7/2025: K/N/S/Y, mis. 000.1.5/12/SDN1/2026. Nomor dari Agenda Surat mengikuti Profil Ceklis SD; isian ini dipakai bila Ceklis SD belum punya surat." class="w-80">
 						<UInput v-model="kodeSurat" class="w-full font-mono" />
 					</UFormField>
 					<UButton color="neutral" variant="outline" icon="i-lucide-save" :loading="saving" :disabled="kodeSurat === surat.kodeSurat" @click="simpanKode">
@@ -23,6 +23,16 @@
 						Kop surat, kepala sekolah, bendahara, komite, kota, dan daftar guru diambil dari Pengaturan. Tahun anggaran mengikuti pilihan tahun di kanan atas.
 					</p>
 				</div>
+				<UAlert
+					v-if="beda"
+					class="mt-3"
+					color="warning"
+					variant="subtle"
+					icon="i-lucide-git-compare"
+					:title="`Ceklis SD memakai singkatan ${singkatanAgenda}`"
+					description="Nomor yang diambil dari Agenda Surat sudah memakai singkatan Ceklis SD. Samakan isian ini agar nomor bawaan di naskah juga sama."
+					:actions="[{ label: `Pakai ${singkatanAgenda}`, color: 'warning', variant: 'outline', loading: saving, onClick: samakan }]"
+				/>
 			</UCard>
 
 			<div class="flex flex-wrap items-center gap-2">
@@ -133,10 +143,15 @@
 		kodeSurat.value = v;
 	}, { immediate: true });
 
+	/** Singkatan dari surat Ceklis SD di Agenda Surat bersama; nomor dari Agenda selalu memakai ini. */
+	const { singkatanAgenda, singkatanLokal, pastikanTermuat } = usePenomoranSurat();
+	const beda = computed(() => !!singkatanAgenda.value && singkatanAgenda.value !== surat.value.kodeSurat);
+
 	const simpanKode = async () => {
 		saving.value = true;
 		try {
 			await simpanSurat({ ...surat.value, kodeSurat: kodeSurat.value.trim() || "SD" });
+			singkatanLokal.value = kodeSurat.value.trim() || "SD";
 			toast.add({ title: "Kode surat disimpan", color: "success" });
 		} catch (err) {
 			toast.add({ title: "Gagal menyimpan", description: errorMessage(err), color: "error" });
@@ -145,5 +160,13 @@
 		}
 	};
 
-	onMounted(load);
+	const samakan = async () => {
+		kodeSurat.value = singkatanAgenda.value ?? kodeSurat.value;
+		await simpanKode();
+	};
+
+	onMounted(() => {
+		load();
+		pastikanTermuat().catch(() => {});
+	});
 </script>

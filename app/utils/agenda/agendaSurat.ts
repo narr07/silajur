@@ -279,6 +279,34 @@ export function usulanNomorKeluar(o: { jenisNaskah: JenisNaskah, kodeKlasifikasi
 	return o.manual ? `${nomor}/M` : nomor;
 }
 
+/** Awalan `sumber` dokumen SiLajur. Entri lain (tanpa sumber, "skbm", "template:...") dibuat Ceklis SD. */
+const SUMBER_SILAJUR = ["bosp:", "rapat:", "si:", "sppd:", "ba-rekon:", "sptjm:"];
+const POLA_PLACEHOLDER = /(\{[KNSY]\})/;
+const POLA_KARAKTER_REGEX = /[.*+?^${}()|[\]\\]/g;
+const REGEX_PLACEHOLDER: Record<string, string> = { "{K}": "[^/]+", "{N}": "\\d+", "{S}": "(.+?)", "{Y}": "\\d{4}" };
+
+/** Singkatan unit kerja (S) dari nomor surat sesuai pola jenis naskahnya; null bila tidak cocok. */
+export function singkatanDariNomor(noSurat: string, jenis: JenisNaskah): string | null {
+	const pola = JENIS_NASKAH[jenis]?.pola ?? "";
+	if (!pola.includes("{S}")) return null;
+	const isi = pola.split(POLA_PLACEHOLDER).map((b) => REGEX_PLACEHOLDER[b] ?? b.replace(POLA_KARAKTER_REGEX, "\\$&")).join("");
+	const s = noSurat.trim().match(new RegExp(`^${isi}(?:/M)?$`))?.[1]?.trim();
+	return s && !s.includes("...") ? s : null;
+}
+
+/**
+ * Singkatan unit kerja dari surat keluar terbaru buatan Ceklis SD (diisi di Profil > Penomoran
+ * di sana), agar nomor dari SiLajur sama dengan nomor dari Ceklis SD.
+ */
+export function singkatanCeklis(keluar: SuratKeluar[]): string | null {
+	for (const s of urutkan(keluar)) {
+		if (s.sumber && SUMBER_SILAJUR.some((a) => s.sumber!.startsWith(a))) continue;
+		const hasil = singkatanDariNomor(s.noSurat, s.jenisNaskah);
+		if (hasil) return hasil;
+	}
+	return null;
+}
+
 /** Kode klasifikasi & pilihan manual dari surat keluar terakhir, sebagai bawaan surat baru. */
 export function bawaanKeluar(list: SuratKeluar[]) {
 	const terakhir = [...list].sort((a, b) => b.dibuat.localeCompare(a.dibuat))[0];
