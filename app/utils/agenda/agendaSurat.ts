@@ -279,8 +279,8 @@ export function usulanNomorKeluar(o: { jenisNaskah: JenisNaskah, kodeKlasifikasi
 	return o.manual ? `${nomor}/M` : nomor;
 }
 
-/** Awalan `sumber` dokumen SiLajur. Entri lain (tanpa sumber, "skbm", "template:...") dibuat Ceklis SD. */
-const SUMBER_SILAJUR = ["bosp:", "rapat:", "si:", "sppd:", "ba-rekon:", "sptjm:"];
+/** Awalan `sumber` dokumen SiLajur (lihat AmbilNomor). Entri lain (tanpa sumber, "skbm", "template:...") dibuat Ceklis SD. */
+export const AWALAN_SUMBER_SILAJUR = "silajur:";
 const POLA_PLACEHOLDER = /(\{[KNSY]\})/;
 const POLA_KARAKTER_REGEX = /[.*+?^${}()|[\]\\]/g;
 const REGEX_PLACEHOLDER: Record<string, string> = { "{K}": "[^/]+", "{N}": "\\d+", "{S}": "(.+?)", "{Y}": "\\d{4}" };
@@ -300,7 +300,7 @@ export function singkatanDariNomor(noSurat: string, jenis: JenisNaskah): string 
  */
 export function singkatanCeklis(keluar: SuratKeluar[]): string | null {
 	for (const s of urutkan(keluar)) {
-		if (s.sumber && SUMBER_SILAJUR.some((a) => s.sumber!.startsWith(a))) continue;
+		if (s.sumber?.startsWith(AWALAN_SUMBER_SILAJUR)) continue;
 		const hasil = singkatanDariNomor(s.noSurat, s.jenisNaskah);
 		if (hasil) return hasil;
 	}
@@ -417,3 +417,64 @@ export function catatNomorDokumen(
 
 /** Entri agenda yang dibuat untuk dokumen tertentu (mis. "silajur:rapat:<nota>:undangan"). */
 export const entriSumber = (list: SuratKeluar[], sumber: string) => list.find((s) => s.sumber === sumber);
+
+/**
+ * Catatan penomoran di komputer ini, untuk mengambil nomor saat Google Drive tidak terhubung.
+ * `terakhir`: nomor urut tertinggi per tahun yang pernah terlihat (agenda Drive maupun nomor lokal),
+ * sehingga nomor manual selalu melanjutkan, tidak pernah mundur atau terulang.
+ * `antrean`: nomor yang diambil saat tidak terhubung, dicatat ke Agenda Surat begitu terhubung lagi.
+ */
+export interface PenomoranLokal {
+	terakhir: Record<string, number>
+	singkatanCeklis: string
+	antrean: SuratKeluar[]
+}
+
+export const penomoranLokalKosong = (): PenomoranLokal => ({ terakhir: {}, singkatanCeklis: "", antrean: [] });
+
+/** Nomor urut berikutnya untuk nomor manual pada tahun itu. */
+export function nomorLokalBerikut(lokal: PenomoranLokal, tahun: number): number {
+	return Math.max(lokal.terakhir[String(tahun)] ?? 0, nomorAgendaBerikut(lokal.antrean, tahun) - 1) + 1;
+}
+
+/** Perbarui catatan lokal dari agenda Drive yang baru dimuat (nomor tertinggi per tahun & singkatan Ceklis SD). */
+export function ingatAgenda(lokal: PenomoranLokal, keluar: SuratKeluar[]): PenomoranLokal {
+	const terakhir = { ...lokal.terakhir };
+	for (const s of keluar) {
+		const k = String(s.tahun);
+		terakhir[k] = Math.max(terakhir[k] ?? 0, s.noAgenda);
+	}
+	return { ...lokal, terakhir, singkatanCeklis: singkatanCeklis(keluar) ?? lokal.singkatanCeklis };
+}
+
+/**
+ * Ambil nomor manual tanpa Agenda Surat. Dokumen yang sudah punya nomor manual memakai nomor
+ * urut yang sama; dokumen baru memakai `noUrut` (bila lebih besar) atau nomor urut berikutnya.
+ */
+export function ambilNomorLokal(
+	lokal: PenomoranLokal,
+	o: { sumber: string, jenisNaskah: JenisNaskah, kodeKlasifikasi: string, tglSurat: string, perihal: string, tujuan: string, singkatan: string, manual: boolean, noUrut?: number }
+): { entri: SuratKeluar, lokal: PenomoranLokal } {
+	const lama = entriSumber(lokal.antrean, o.sumber);
+	const entri = catatNomorDokumen(lokal.antrean, { ...o, id: lama?.id });
+	if (!lama || lama.tahun !== entri.tahun) {
+		entri.noAgenda = Math.max(nomorLokalBerikut(lokal, entri.tahun), o.noUrut ?? 0);
+		entri.noSurat = usulanNomorKeluar({ ...entri, singkatan: o.singkatan, tahun: entri.tahun });
+	}
+	const k = String(entri.tahun);
+	return {
+		entri,
+		lokal: {
+			...lokal,
+			terakhir: { ...lokal.terakhir, [k]: Math.max(lokal.terakhir[k] ?? 0, entri.noAgenda) },
+			antrean: urutkan([...lokal.antrean.filter((x) => x.id !== entri.id), entri])
+		}
+	};
+}
+
+/** Gabungkan antrean nomor manual ke daftar agenda; entri dengan `sumber` yang sama diganti. */
+export function gabungAntrean(keluar: SuratKeluar[], antrean: SuratKeluar[]): SuratKeluar[] {
+	const sumber = new Set(antrean.map((s) => s.sumber).filter(Boolean));
+	const id = new Set(antrean.map((s) => s.id));
+	return urutkan([...keluar.filter((s) => !id.has(s.id) && !(s.sumber && sumber.has(s.sumber))), ...antrean]);
+}

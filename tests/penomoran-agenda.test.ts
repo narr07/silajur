@@ -2,7 +2,7 @@
 
 import type { SuratKeluar } from "../app/utils/agenda/agendaSurat";
 import { describe, expect, test } from "bun:test";
-import { catatNomorDokumen, entriSumber, FORMAT_AGENDA, normalisasiAgenda, singkatanCeklis, singkatanDariNomor, usulanNomorKeluar } from "../app/utils/agenda/agendaSurat";
+import { ambilNomorLokal, catatNomorDokumen, entriSumber, FORMAT_AGENDA, gabungAntrean, ingatAgenda, normalisasiAgenda, penomoranLokalKosong, singkatanCeklis, singkatanDariNomor, usulanNomorKeluar } from "../app/utils/agenda/agendaSurat";
 import { KLASIFIKASI_ARSIP } from "../app/utils/agenda/klasifikasiArsip";
 
 /** Contoh JSON seperti yang ditulis Ceklis SD (surat dengan naskah & lampiran, kolom versi baru). */
@@ -57,27 +57,27 @@ describe("penomoran bersama Ceklis SD", () => {
 	});
 });
 
-describe("singkatan unit kerja dari Ceklis SD", () => {
-	const entri = (noSurat: string, o: Partial<SuratKeluar> = {}): SuratKeluar => ({
-		id: noSurat,
-		noAgenda: 1,
-		tahun: 2026,
-		noSurat,
-		tglSurat: "2026-11-01",
-		perihal: "",
-		sifat: "Biasa",
-		jumlahLampiran: "",
-		keterangan: "",
-		lampiran: [],
-		dibuat: "",
-		diubah: "",
-		tujuan: "",
-		jenisNaskah: "surat",
-		kodeKlasifikasi: "",
-		manual: false,
-		...o
-	} as SuratKeluar);
+const entri = (noSurat: string, o: Partial<SuratKeluar> = {}): SuratKeluar => ({
+	id: noSurat,
+	noAgenda: 1,
+	tahun: 2026,
+	noSurat,
+	tglSurat: "2026-11-01",
+	perihal: "",
+	sifat: "Biasa",
+	jumlahLampiran: "",
+	keterangan: "",
+	lampiran: [],
+	dibuat: "",
+	diubah: "",
+	tujuan: "",
+	jenisNaskah: "surat",
+	kodeKlasifikasi: "",
+	manual: false,
+	...o
+} as SuratKeluar);
 
+describe("singkatan unit kerja dari Ceklis SD", () => {
 	test("membaca S dari setiap pola jenis naskah", () => {
 		expect(singkatanDariNomor("000.1.5/12/SDN1/2026", "surat")).toBe("SDN1");
 		expect(singkatanDariNomor("000.1.5/12/SDN-Teja2/2026/M", "surat")).toBe("SDN-Teja2");
@@ -92,9 +92,53 @@ describe("singkatan unit kerja dari Ceklis SD", () => {
 		const keluar = [
 			entri("000/1/LAMA/2026", { noAgenda: 1 }),
 			entri("000/2/SDN1/2026", { noAgenda: 2, sumber: "template:sk-operator" }),
-			entri("000/3/SD/2026", { noAgenda: 3, sumber: "si:abc" })
+			entri("000/3/SD/2026", { noAgenda: 3, sumber: "silajur:si:abc" })
 		];
 		expect(singkatanCeklis(keluar)).toBe("SDN1");
-		expect(singkatanCeklis([entri("000/3/SD/2026", { sumber: "sptjm:2026" })])).toBeNull();
+		expect(singkatanCeklis([entri("000/3/SD/2026", { sumber: "silajur:sptjm:2026" })])).toBeNull();
+	});
+});
+
+describe("nomor manual saat tidak terhubung", () => {
+	const minta = (sumber: string, o: { tglSurat?: string, noUrut?: number } = {}) => ({
+		sumber,
+		jenisNaskah: "surat" as const,
+		kodeKlasifikasi: "900.1",
+		tglSurat: o.tglSurat ?? "2026-11-20",
+		perihal: "Uji",
+		tujuan: "Bank",
+		singkatan: "SDN1",
+		manual: false,
+		noUrut: o.noUrut
+	});
+
+	test("melanjutkan nomor tertinggi dari agenda dan selalu bertambah", () => {
+		let lokal = ingatAgenda(penomoranLokalKosong(), [entri("000/41/SDN1/2026", { noAgenda: 41 })]);
+		const a = ambilNomorLokal(lokal, minta("silajur:si:a"));
+		expect(a.entri.noSurat).toBe("900.1/42/SDN1/2026");
+		lokal = a.lokal;
+		const b = ambilNomorLokal(lokal, minta("silajur:si:b"));
+		expect(b.entri.noAgenda).toBe(43);
+		// Dokumen yang sama memakai nomor yang sama.
+		expect(ambilNomorLokal(b.lokal, minta("silajur:si:a")).entri.noAgenda).toBe(42);
+	});
+
+	test("nomor urut boleh dinaikkan tetapi tidak bisa diturunkan", () => {
+		const lokal = ingatAgenda(penomoranLokalKosong(), [entri("000/10/SDN1/2026", { noAgenda: 10 })]);
+		expect(ambilNomorLokal(lokal, minta("silajur:x", { noUrut: 15 })).entri.noAgenda).toBe(15);
+		expect(ambilNomorLokal(lokal, minta("silajur:x", { noUrut: 3 })).entri.noAgenda).toBe(11);
+	});
+
+	test("tahun baru mulai dari 1 dan singkatan Ceklis SD diingat", () => {
+		const lokal = ingatAgenda(penomoranLokalKosong(), [entri("000/41/SDN1/2026", { noAgenda: 41 })]);
+		expect(lokal.singkatanCeklis).toBe("SDN1");
+		expect(ambilNomorLokal(lokal, minta("silajur:y", { tglSurat: "2027-01-05" })).entri.noAgenda).toBe(1);
+	});
+
+	test("antrean digabung ke agenda, entri dengan sumber sama diganti", () => {
+		const agenda = [entri("000/5/SDN1/2026", { noAgenda: 5, id: "lama", sumber: "silajur:si:a" }), entri("000/6/SDN1/2026", { noAgenda: 6 })];
+		const { lokal } = ambilNomorLokal(ingatAgenda(penomoranLokalKosong(), agenda), minta("silajur:si:a"));
+		const gabung = gabungAntrean(agenda, lokal.antrean);
+		expect(gabung.map((s) => s.noAgenda)).toEqual([7, 6]);
 	});
 });

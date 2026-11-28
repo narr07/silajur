@@ -1,10 +1,12 @@
-import type { JenisNaskah, SuratKeluar } from "~/utils/agenda/agendaSurat";
+import type { AgendaSurat, JenisNaskah, PenomoranLokal, SuratKeluar } from "~/utils/agenda/agendaSurat";
 import type { PengaturanSurat } from "~/utils/bosp/profil";
-import { catatNomorDokumen, entriSumber, normalisasiAgenda, singkatanCeklis, urutkan } from "~/utils/agenda/agendaSurat";
+import { ambilNomorLokal, catatNomorDokumen, entriSumber, gabungAntrean, ingatAgenda, nomorLokalBerikut, normalisasiAgenda, penomoranLokalKosong, singkatanCeklis, urutkan } from "~/utils/agenda/agendaSurat";
 import { pengaturanSuratBawaan, SETTING_SURAT } from "~/utils/bosp/profil";
 
 /** Galat dari Rust saat berkas di Drive berubah sejak dibaca (lihat gdrive.rs). */
 const KONFLIK = "KONFLIK: ";
+/** Catatan penomoran di komputer ini (lihat PenomoranLokal). */
+const SETTING_LOKAL = "penomoran.lokal";
 
 export interface PermintaanNomor {
 	/** Penanda dokumen asal; dokumen yang sama memakai entri agenda yang sama. */
@@ -15,6 +17,11 @@ export interface PermintaanNomor {
 	perihal: string
 	tujuan: string
 	manual?: boolean
+}
+
+/** Permintaan nomor saat tidak terhubung; `noUrut` boleh lebih besar dari usulan (menyamakan buku agenda). */
+export interface PermintaanNomorManual extends PermintaanNomor {
+	noUrut?: number
 }
 
 /**
@@ -29,7 +36,10 @@ export const usePenomoranSurat = () => {
 	const singkatanLokal = useState<string>("penomoran-singkatan", () => pengaturanSuratBawaan().kodeSurat);
 	/** Singkatan dari surat Ceklis SD di agenda bersama; diutamakan agar kedua aplikasi seragam. */
 	const singkatanAgenda = computed(() => singkatanCeklis(keluar.value));
-	const singkatan = computed(() => singkatanAgenda.value ?? singkatanLokal.value);
+	const lokal = useState<PenomoranLokal>("penomoran-lokal", penomoranLokalKosong);
+	/** Urutan: Ceklis SD di agenda terbaru, lalu yang terakhir diingat dari agenda, lalu isian Surat BOSP. */
+	const singkatan = computed(() => singkatanAgenda.value ?? (lokal.value.singkatanCeklis || singkatanLokal.value));
+	const antrean = computed(() => lokal.value.antrean);
 	const memuat = ref(false);
 
 	const npsn = computed(() => (school.value?.npsn ?? "").trim());
@@ -43,6 +53,13 @@ export const usePenomoranSurat = () => {
 		}
 		const s = await api.settingsGet<PengaturanSurat>(SETTING_SURAT).catch(() => null);
 		singkatanLokal.value = s?.kodeSurat || pengaturanSuratBawaan().kodeSurat;
+		const l = await api.settingsGet<PenomoranLokal>(SETTING_LOKAL).catch(() => null);
+		lokal.value = { ...penomoranLokalKosong(), ...l };
+	};
+
+	const simpanLokal = async (v: PenomoranLokal) => {
+		lokal.value = v;
+		await api.settingsSet(SETTING_LOKAL, toRaw(v));
 	};
 
 	const masuk = async () => {
@@ -62,11 +79,68 @@ export const usePenomoranSurat = () => {
 			const remote = await api.agendaAmbil(npsn.value);
 			const agenda = normalisasiAgenda(remote?.data ?? null, npsn.value, school.value?.nama ?? "");
 			keluar.value = agenda.keluar;
+			// Ingat nomor tertinggi & singkatan Ceklis SD untuk penomoran saat tidak terhubung.
+			await simpanLokal(ingatAgenda(lokal.value, agenda.keluar)).catch(() => {});
 			return { agenda, versi: remote?.versi ?? "" };
 		} finally {
 			memuat.value = false;
 		}
 	};
+
+	/**
+	 * Ubah daftar surat keluar di Drive. Selalu dari JSON terbaru; bila berkas diubah aplikasi lain
+	 * di sela-selanya, ulangi sampai 3 kali agar nomor urut tidak ganda. Antrean nomor manual ikut
+	 * dicatat lalu dikosongkan.
+	 */
+	const ubahAgenda = async <T>(ubah: (daftar: SuratKeluar[]) => { daftar: SuratKeluar[], hasil: T }): Promise<T> => {
+		if (!status.value?.terhubung) throw new Error("Hubungkan Google Drive sekolah di Pengaturan untuk mengambil nomor dari Agenda Surat.");
+		if (!npsn.value) throw new Error("NPSN sekolah belum terbaca; hubungkan ARKAS terlebih dahulu.");
+		for (let coba = 0; coba < 3; coba++) {
+			const muat = await muatAgenda();
+			if (!muat) break;
+			const { agenda, versi } = muat;
+			const tertunda = lokal.value.antrean;
+			const { daftar, hasil } = ubah(gabungAntrean(agenda.keluar, tertunda));
+			const isi: AgendaSurat = { ...agenda, npsn: npsn.value, sekolah: agenda.sekolah || school.value?.nama || "", keluar: daftar, diperbarui: new Date().toISOString() };
+			try {
+				await api.agendaKirim(npsn.value, isi, versi);
+				keluar.value = daftar;
+				if (tertunda.length) await simpanLokal({ ...ingatAgenda(lokal.value, daftar), antrean: [] });
+				return hasil;
+			} catch (err) {
+				if (!errorMessage(err).startsWith(KONFLIK)) throw err;
+			}
+		}
+		throw new Error("Agenda Surat sedang diubah dari komputer lain. Coba lagi sebentar.");
+	};
+
+	/** Ambil (atau perbarui) nomor untuk satu dokumen dari Agenda Surat di Drive. */
+	const ambilNomor = (p: PermintaanNomor): Promise<SuratKeluar> => ubahAgenda((daftar) => {
+		const lama = entriSumber(daftar, p.sumber);
+		const s = catatNomorDokumen(daftar, { ...p, id: lama?.id, singkatan: singkatanCeklis(daftar) ?? (lokal.value.singkatanCeklis || singkatanLokal.value) });
+		return { daftar: urutkan([...daftar.filter((x) => x.id !== s.id), s]), hasil: s };
+	});
+
+	/** Catat nomor manual yang diambil saat tidak terhubung ke Agenda Surat. */
+	const kirimAntrean = async () => {
+		if (!siap.value || !lokal.value.antrean.length) return 0;
+		const n = lokal.value.antrean.length;
+		await ubahAgenda((daftar) => ({ daftar, hasil: undefined }));
+		return n;
+	};
+
+	/**
+	 * Nomor manual saat Google Drive tidak terhubung: melanjutkan nomor urut tertinggi yang pernah
+	 * terlihat di komputer ini, tidak pernah mundur, lalu menunggu di antrean sampai terhubung.
+	 */
+	const ambilNomorManual = async (p: PermintaanNomorManual): Promise<SuratKeluar> => {
+		const { entri, lokal: baru } = ambilNomorLokal(lokal.value, { ...p, manual: p.manual ?? false, singkatan: singkatan.value });
+		await simpanLokal(baru);
+		return entri;
+	};
+
+	/** Nomor urut berikutnya untuk nomor manual pada tahun itu. */
+	const nomorManualBerikut = (tahun: number) => nomorLokalBerikut(lokal.value, tahun);
 
 	/** Sekali per sesi: muat status & agenda agar tombol menampilkan nomor agenda yang sudah diambil. */
 	const termuat = useState<boolean>("agenda-termuat", () => false);
@@ -75,33 +149,8 @@ export const usePenomoranSurat = () => {
 		termuat.value = true;
 		await muatStatus();
 		await muatAgenda().catch(() => null);
+		await kirimAntrean().catch(() => {});
 	};
 
-	/**
-	 * Ambil (atau perbarui) nomor untuk satu dokumen. Selalu dari JSON Drive terbaru; bila berkas
-	 * diubah aplikasi lain di sela-selanya, ulangi sampai 3 kali agar nomor urut tidak ganda.
-	 */
-	const ambilNomor = async (p: PermintaanNomor): Promise<SuratKeluar> => {
-		if (!status.value?.terhubung) throw new Error("Hubungkan Google Drive sekolah di Pengaturan untuk mengambil nomor dari Agenda Surat.");
-		if (!npsn.value) throw new Error("NPSN sekolah belum terbaca; hubungkan ARKAS terlebih dahulu.");
-		for (let coba = 0; coba < 3; coba++) {
-			const hasil = await muatAgenda();
-			if (!hasil) break;
-			const { agenda, versi } = hasil;
-			const lama = entriSumber(agenda.keluar, p.sumber);
-			const s = catatNomorDokumen(agenda.keluar, { ...p, id: lama?.id, singkatan: singkatanCeklis(agenda.keluar) ?? singkatanLokal.value });
-			const daftar = urutkan([...agenda.keluar.filter((x) => x.id !== s.id), s]);
-			const isi = { ...agenda, npsn: npsn.value, sekolah: agenda.sekolah || school.value?.nama || "", keluar: daftar, diperbarui: new Date().toISOString() };
-			try {
-				await api.agendaKirim(npsn.value, isi, versi);
-				keluar.value = daftar;
-				return s;
-			} catch (err) {
-				if (!errorMessage(err).startsWith(KONFLIK)) throw err;
-			}
-		}
-		throw new Error("Agenda Surat sedang diubah dari komputer lain. Coba lagi sebentar.");
-	};
-
-	return { status, keluar, singkatan, singkatanAgenda, singkatanLokal, npsn, siap, memuat, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, pastikanTermuat, ambilNomor };
+	return { status, keluar, antrean, singkatan, singkatanAgenda, singkatanLokal, npsn, siap, memuat, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, pastikanTermuat, ambilNomor, ambilNomorManual, nomorManualBerikut, kirimAntrean };
 };
