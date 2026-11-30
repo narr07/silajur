@@ -9,6 +9,30 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.6.0",
+		tanggal: "2026-11-30",
+		judul: "Aturan anggaran, pemetaan RKAS, dan perbandingan semua toko",
+		ringkasan: "Draft RKAS kini dicek terhadap aturan porsi (buku min. 10%), kode kegiatan pilihan, dan matriks kegiatan kabupaten yang bisa diimpor dari Excel. Harga bisa dibandingkan di semua toko SIPLah sekaligus, dan isian tanggal/jam memakai kalender.",
+		perubahan: [
+			{ jenis: "baru", teks: "Menu Penganggaran > Aturan Anggaran: paket Nasional (buku min. 10%, 162 kode kegiatan) dan impor aturan kabupaten/lainnya dari Excel (kode kegiatan pilihan, matriks kegiatan, aturan porsi) atau file paket .json; tersedia template Excel" },
+			{ jenis: "baru", teks: "Draft RKAS: tab Pemetaan anggaran dengan peringatan bila porsi belum sesuai, aturan sendiri beserta rinciannya (mis. buku 10% = teks 5% + nonteks 5%), dan peta per komponen BOS" },
+			{ jenis: "baru", teks: "Draft RKAS: kegiatan matriks kabupaten yang belum ada di draft ditampilkan dan bisa ditambahkan dengan satu klik (harga dan bulan dari matriks)" },
+			{ jenis: "baru", teks: "Draft RKAS baru bisa disalin dari RKAS tahun sebelumnya atau dimulai kosong, untuk menyusun RKAS tahun depan" },
+			{ jenis: "baru", teks: "Kertas Kerja: ringkasan pemetaan anggaran RKAS ARKAS per sumber dana" },
+			{ jenis: "baru", teks: "Menu Bandingkan Semua Toko: harga setiap toko SIPLah per item, toko termurah, Export Excel sebagai bukti pembanding penyedia, pakai harga termurah ke draft, dan cari produk di semua toko" },
+			{ jenis: "baru", teks: "Katalog toko SIPLah: cari nama produk, saring rentang harga, dan urutkan dari termurah/termahal/terlaris" },
+			{ jenis: "baru", teks: "Cari Barang & Kode: tab referensi kode kegiatan, kode di daftar pilihan kabupaten ditandai" },
+			{ jenis: "baru", teks: "Register Kas: nomor Berita Acara Pemeriksaan Kas dari Agenda Surat atau diketik manual; nomor & tanggal SK terisi dari Pengaturan" },
+			{ jenis: "baru", teks: "Surat BOSP: nama diambil dari Pengaturan (anggota Tim BOSP, komite, penerima honor, notulis dan perwakilan guru beserta NIP)" },
+			{ jenis: "baru", teks: "Semua isian tanggal bisa diketik atau dipilih dari kalender; isian jam memakai pemilih jam" },
+			{ jenis: "ubah", teks: "Toko SIPLah dibuka di daftar item yang ada di toko itu, jadi setiap toko menampilkan daftarnya sendiri" },
+			{ jenis: "ubah", teks: "Kode kegiatan item draft dipilih dari referensi nasional, daftar pilihan kabupaten, dan kode ARKAS" },
+			{ jenis: "ubah", teks: "Cetakan dan PDF tidak lagi memuat judul dokumen dan nomor halaman di kaki halaman" },
+			{ jenis: "perbaikan", teks: "Ikon menu Surat BOSP dan beberapa menu lain yang tidak tampil" },
+			{ jenis: "perbaikan", teks: "Pratinjau Surat BOSP tetap terlihat saat isian digulir" }
+		]
+	},
+	{
 		versi: "0.5.3",
 		tanggal: "2026-11-28",
 		judul: "Penomoran surat, SPTJM, dan visum foto",
