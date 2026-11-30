@@ -93,7 +93,7 @@
 								<PenomoranAmbilNomor v-model:nomor="form.nomorSurat" :sumber="`si:${form.idDokumen}`" :perihal="form.perihal || 'Standing Instruction (pemindahbukuan)'" :tgl-surat="form.tanggal" :tujuan="form.bankTujuan" class="mt-1.5" />
 							</UFormField>
 							<UFormField label="Tanggal Surat" required>
-								<UInput v-model="form.tanggal" type="date" class="w-full" />
+								<InputTanggal v-model="form.tanggal" />
 							</UFormField>
 						</div>
 

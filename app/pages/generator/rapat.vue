@@ -59,16 +59,16 @@
 							<UInput v-model="form.agenda" placeholder="Pembahasan Rencana Kegiatan dan Anggaran Sekolah" class="w-full" />
 						</UFormField>
 						<UFormField label="Tanggal pelaksanaan" :hint="hariDari(form.tanggal)">
-							<UInput v-model="form.tanggal" type="date" class="w-full" />
+							<InputTanggal v-model="form.tanggal" />
 						</UFormField>
 						<UFormField label="Tempat">
 							<UInput v-model="form.tempat" placeholder="Ruang Guru" class="w-full" />
 						</UFormField>
 						<UFormField label="Waktu">
 							<div class="flex items-center gap-2">
-								<UInput v-model="form.waktuMulai" type="time" aria-label="Waktu mulai" />
+								<InputJam v-model="form.waktuMulai" aria-label="Waktu mulai" />
 								<span class="text-sm text-muted">s.d.</span>
-								<UInput v-model="form.waktuSelesai" type="time" aria-label="Waktu selesai" />
+								<InputJam v-model="form.waktuSelesai" aria-label="Waktu selesai" />
 								<USelect v-model="form.zona" :items="ZONA" class="w-24" aria-label="Zona waktu" />
 							</div>
 						</UFormField>
@@ -87,7 +87,7 @@
 							<PenomoranAmbilNomor v-model:nomor="form.nomorSurat" :sumber="`rapat:${selectedKey}:undangan`" urutan="undangan-rapat" :perihal="`Undangan ${form.namaKegiatan}`" :tgl-surat="form.tanggalSurat" :tujuan="form.kepada" class="mt-1.5" />
 						</UFormField>
 						<UFormField label="Tanggal surat" :hint="hariDari(form.tanggalSurat)">
-							<UInput v-model="form.tanggalSurat" type="date" class="w-full" />
+							<InputTanggal v-model="form.tanggalSurat" />
 						</UFormField>
 						<UFormField label="Lampiran">
 							<UInput v-model="form.lampiran" placeholder="- atau 1 lembar" class="w-full" />

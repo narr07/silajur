@@ -16,8 +16,8 @@
 					class="w-80"
 					@update:model-value="(v) => (selectedId = v ?? null)"
 				/>
-				<UButton icon="i-lucide-download" color="neutral" variant="outline" @click="createOpen = true">
-					Draft baru dari ARKAS
+				<UButton icon="i-lucide-file-plus" color="neutral" variant="outline" @click="createOpen = true">
+					Draft baru
 				</UButton>
 				<p class="text-xs text-muted flex items-center gap-1.5">
 					<UIcon name="i-lucide-info" class="size-4 shrink-0" />
@@ -37,8 +37,8 @@
 				v-if="!drafts.length"
 				icon="i-lucide-files"
 				title="Belum ada draft untuk tahun ini"
-				description="Salin RKAS yang berlaku di ARKAS sebagai draft Awal, lalu ubah item, harga, dan volumenya di sini."
-				:actions="[{ label: 'Draft baru dari ARKAS', icon: 'i-lucide-download', onClick: () => { createOpen = true } }]"
+				description="Salin RKAS dari ARKAS (tahun ini atau tahun sebelumnya) atau mulai dari kosong, lalu ubah item, harga, dan volumenya di sini."
+				:actions="[{ label: 'Draft baru', icon: 'i-lucide-file-plus', onClick: () => { createOpen = true } }]"
 			/>
 
 			<div v-else-if="detail" class="space-y-4 min-w-0">
@@ -80,9 +80,38 @@
 					</UCard>
 				</div>
 
+				<UAlert
+					v-if="pelanggaran.length && tab !== 'pemetaan'"
+					color="warning"
+					variant="subtle"
+					icon="i-lucide-triangle-alert"
+					:title="`${pelanggaran.length} aturan porsi anggaran belum terpenuhi`"
+					:actions="[{ label: 'Lihat pemetaan', color: 'warning', variant: 'outline', size: 'xs', onClick: () => { tab = 'pemetaan' } }]"
+				>
+					<template #description>
+						<ul class="space-y-0.5">
+							<li v-for="p in pelanggaran" :key="p.id">
+								<b>{{ p.nama }}</b>: {{ p.pesan }}
+							</li>
+						</ul>
+					</template>
+				</UAlert>
+
 				<UTabs v-model="tab" :items="tabItems" :content="false" variant="link" />
 
 				<RkasBandingSiplah v-if="tab === 'siplah'" :draft="detail.draft" :items="detail.items" @applied="onHargaDipakai" />
+
+				<RkasPemetaan
+					v-if="tab === 'pemetaan'"
+					:draft="detail.draft"
+					:items="detail.items"
+					:kode-names="detail.kodeNames"
+					:rekening-names="detail.rekeningNames"
+					:hasil="hasilPemetaan"
+					:kode-luar="kodeLuar"
+					:matriks="cekMatriksDraft"
+					@tambah="tambahDariMatriks"
+				/>
 
 				<UInput v-if="tab === 'item'" v-model="search" icon="i-lucide-search" placeholder="Cari item..." class="w-72" />
 
@@ -123,14 +152,17 @@
 		</div>
 
 		<!-- Draft baru -->
-		<UModal v-model:open="createOpen" title="Draft baru dari RKAS ARKAS" description="Item RKAS yang berlaku di ARKAS disalin sebagai draft Awal.">
+		<UModal v-model:open="createOpen" :title="`Draft baru RKAS ${year ?? ''}`" description="Draft Awal disalin dari RKAS di ARKAS, atau dimulai kosong. ARKAS tidak diubah.">
 			<template #body>
 				<div class="space-y-3">
 					<UFormField label="Sumber dana">
-						<USelect v-model="createForm.fund" :items="fundItems" />
+						<USelect v-model="createForm.fund" :items="fundItems" class="w-full" />
+					</UFormField>
+					<UFormField label="Dasar draft" :help="dasarHelp">
+						<USelect v-model="createForm.dasar" :items="dasarItems" class="w-full" />
 					</UFormField>
 					<UFormField label="Nama draft">
-						<UInput v-model="createForm.nama" />
+						<UInput v-model="createForm.nama" class="w-full" />
 					</UFormField>
 				</div>
 			</template>
@@ -171,7 +203,18 @@
 				<div class="space-y-3">
 					<div class="grid sm:grid-cols-2 gap-3">
 						<UFormField label="Kode kegiatan">
-							<UInput :model-value="itemForm.kodeKegiatan ?? ''" placeholder="05.02.08." @update:model-value="(v) => (itemForm.kodeKegiatan = String(v) || null)" />
+							<USelectMenu
+								:model-value="itemForm.kodeKegiatan ?? undefined"
+								:items="opsiKodeKegiatan"
+								value-key="value"
+								:filter-fields="['label', 'description']"
+								create-item
+								placeholder="Cari kode atau nama kegiatan"
+								class="w-full"
+								:ui="{ content: 'min-w-[32rem]' }"
+								@update:model-value="(v) => (itemForm.kodeKegiatan = v ? String(v) : null)"
+								@create="(v: string) => (itemForm.kodeKegiatan = kodeKegiatanRapi(v))"
+							/>
 						</UFormField>
 						<UFormField label="Kode rekening">
 							<UInput :model-value="itemForm.kodeRekening ?? ''" placeholder="5.1.02.01.01.0024" @update:model-value="(v) => (itemForm.kodeRekening = String(v) || null)" />
@@ -217,20 +260,60 @@
 	import type { DropdownMenuItem, TableColumn } from "@nuxt/ui";
 	import RkasTahunan from "~/components/Print/Laporan/RkasTahunan.vue";
 
-	const { connected, year, funds } = useArkas();
+	/** Kode kegiatan yang diketik tanpa titik penutup, mis. "05.02.03". */
+	const POLA_KODE_ANGKA = /^\d+(?:\.\d+)*$/;
+
+	const { connected, year, years, funds } = useArkas();
 	const toast = useToast();
 	const { xlsx } = useSaveFile();
+	const { paket: paketAturan, porsi: porsiAturan, pastikanDimuat: muatAturan } = useAturanAnggaran();
 
 	const drafts = ref<Draft[]>([]);
 	const selectedId = ref<string | null>(null);
 	const detail = ref<DraftDetail | null>(null);
 	const busy = ref(false);
 	const search = ref("");
-	const tab = ref<"item" | "siplah">("item");
-	const tabItems = [
+	const tab = ref<"item" | "pemetaan" | "siplah">("item");
+
+	// Pemetaan porsi anggaran (buku min. 10%, honor maks. 20%, dst.) dihitung dari item draft.
+	onMounted(() => {
+		muatAturan().catch(() => null);
+	});
+	const itemPorsiDraft = computed(() => (detail.value?.items ?? []).map(keItemPorsi));
+	const hasilPemetaan = computed(() => {
+		const d = detail.value;
+		return d ? hitungPemetaan(porsiAturan.value, d.draft.sumberDana, itemPorsiDraft.value) : [];
+	});
+	const kodeLuar = computed(() => {
+		const d = detail.value;
+		return d ? cekKodePilihan(paketAturan.value, d.draft.sumberDana, itemPorsiDraft.value) : [];
+	});
+	const cekMatriksDraft = computed(() => {
+		const d = detail.value;
+		return d ? cekMatriks(paketAturan.value, { tahun: d.draft.tahun, sumberDana: d.draft.sumberDana }, itemPorsiDraft.value) : [];
+	});
+	const pelanggaran = computed(() => [
+		...daftarPelanggaran(hasilPemetaan.value),
+		...pelanggaranKode(kodeLuar.value),
+		...pelanggaranMatriks(cekMatriksDraft.value)
+	]);
+	const tabItems = computed(() => [
 		{ label: "Item draft", value: "item", icon: "i-lucide-list" },
+		{ label: "Pemetaan anggaran", value: "pemetaan", icon: "i-lucide-chart-pie", badge: pelanggaran.value.length ? { label: String(pelanggaran.value.length), color: "warning" as const, variant: "subtle" as const } : undefined },
 		{ label: "Bandingkan harga SIPLah", value: "siplah", icon: "i-lucide-scale" }
-	];
+	]);
+
+	/** Beri tahu lewat toast bila perubahan item membuat aturan porsi baru tidak terpenuhi. */
+	const beriTahuPelanggaranBaru = (sebelum: Set<string>) => {
+		const baru = pelanggaran.value.filter((p) => !sebelum.has(p.id));
+		if (!baru.length) return;
+		toast.add({
+			title: "Porsi anggaran belum sesuai aturan",
+			description: baru.map((p) => `${p.nama}: ${p.pesan}`).join("\n"),
+			color: "warning",
+			icon: "i-lucide-triangle-alert"
+		});
+	};
 
 	const jenisLabel: Record<Draft["jenis"], string> = { awal: "Awal", perubahan: "Perubahan", pergeseran: "Pergeseran" };
 	const jenisColor: Record<Draft["jenis"], "neutral" | "info" | "warning"> = { awal: "neutral", perubahan: "info", pergeseran: "warning" };
@@ -290,18 +373,35 @@
 
 	// Draft baru
 	const createOpen = ref(false);
-	const createForm = reactive({ fund: 0, nama: "" });
+	const KOSONG = "kosong";
+	const createForm = reactive<{ fund: number, nama: string, dasar: string }>({ fund: 0, nama: "", dasar: "" });
+	/** Tahun RKAS ARKAS yang bisa disalin: tahun draft dan tahun-tahun sebelumnya. */
+	const dasarItems = computed(() => [
+		...[...years.value].filter((y) => !year.value || y <= year.value).sort((a, b) => b - a).map((y) => ({ label: `Salin RKAS ${y} dari ARKAS`, value: String(y) })),
+		{ label: "Mulai kosong", value: KOSONG }
+	]);
+	const dasarHelp = computed(() => {
+		if (createForm.dasar === KOSONG) return "Item ditambah satu per satu lewat tombol Item.";
+		if (year.value && createForm.dasar !== String(year.value)) return `Item, harga, dan volume RKAS ${createForm.dasar} disalin sebagai rencana ${year.value}.`;
+		return "RKAS tahun ini harus sudah disahkan di ARKAS.";
+	});
 	watch(createOpen, (o) => {
 		if (!o) return;
-		createForm.fund = funds.value[0]?.id ?? 0;
-		createForm.nama = `RKAS ${year.value ?? ""} Awal`;
+		const y = year.value;
+		createForm.fund = funds.value.find((f) => POLA_REGULER.test(f.name))?.id ?? funds.value[0]?.id ?? 0;
+		createForm.nama = `RKAS ${y ?? ""} Awal`;
+		// Tahun depan biasanya belum punya RKAS yang disahkan: pakai RKAS tahun sebelumnya sebagai dasar.
+		const lalu = y && y > new Date().getFullYear() && years.value.includes(y - 1) ? y - 1 : y;
+		createForm.dasar = lalu ? String(lalu) : KOSONG;
 	});
 	const create = async () => {
 		if (!year.value) return;
 		const y = year.value;
 		let id = "";
 		if (await run(async () => {
-			id = await api.rkasDraftFromArkas(y, createForm.fund, createForm.nama);
+			id = createForm.dasar === KOSONG
+				? await api.rkasDraftEmpty(y, createForm.fund, createForm.nama)
+				: await api.rkasDraftFromArkas(y, createForm.fund, createForm.nama, Number(createForm.dasar));
 		}, "Draft dibuat")) {
 			createOpen.value = false;
 			await loadList();
@@ -334,6 +434,29 @@
 	const itemOpen = ref(false);
 	const emptyItem = (): DraftItem => ({ id: "", urutan: 0, kodeKegiatan: null, kodeRekening: null, uraian: "", satuan: null, hargaSatuan: 0, volumeBulan: Array.from<number>({ length: 12 }).fill(0), sumberIdRapbs: null });
 	const itemForm = reactive<DraftItem>(emptyItem());
+	/** Pilihan kode kegiatan: referensi nasional + daftar paket impor + kode ARKAS tahun draft. */
+	const opsiKodeKegiatan = computed(() => {
+		const opsi = kodeGabungan(paketAturan.value.filter((p) => p.aktif)).map((k) => {
+			const pilihan = k.paket.filter((p) => p.wajib).map((p) => p.nama);
+			return { label: k.kode, value: k.kode, description: `${pilihan.length ? `★ ${pilihan.join(", ")} · ` : ""}${k.uraian}` };
+		});
+		const ada = new Set(opsi.map((o) => o.value));
+		for (const [kode, nama] of Object.entries(detail.value?.kodeNames ?? {})) {
+			if (kode.split(".").filter(Boolean).length === 3 && !ada.has(kode)) {
+				opsi.push({ label: kode, value: kode, description: `ARKAS · ${nama}` });
+				ada.add(kode);
+			}
+		}
+		const kini = itemForm.kodeKegiatan;
+		if (kini && !ada.has(kini)) opsi.unshift({ label: kini, value: kini, description: "Isian sendiri" });
+		return opsi.sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true }));
+	});
+	/** "05.02.03" → "05.02.03." supaya sama dengan format ARKAS. */
+	const kodeKegiatanRapi = (v: string) => {
+		const t = v.trim();
+		return POLA_KODE_ANGKA.test(t) ? `${t}.` : t || null;
+	};
+
 	const editItem = (it: DraftItem | null) => {
 		Object.assign(itemForm, it ? structuredClone(toRaw(it)) : emptyItem());
 		itemOpen.value = true;
@@ -342,10 +465,27 @@
 		if (!selectedId.value) return;
 		const id = selectedId.value;
 		const item = { ...itemForm, volumeBulan: itemForm.volumeBulan.map((v) => Number(v) || 0) };
+		const sebelum = new Set(pelanggaran.value.map((p) => p.id));
 		if (await run(() => api.rkasDraftItemSave(id, item))) {
 			itemOpen.value = false;
 			await loadDetail();
 			await loadList();
+			beriTahuPelanggaranBaru(sebelum);
+		}
+	};
+	/** Item dari matriks kegiatan kabupaten (tab Pemetaan): disimpan satu per satu lalu draft dimuat ulang. */
+	const tambahDariMatriks = async (items: Omit<DraftItem, "id" | "urutan">[], selesai: () => void) => {
+		const id = selectedId.value;
+		if (!id) return selesai();
+		try {
+			for (const it of items) await api.rkasDraftItemSave(id, { ...it, id: "", urutan: 0 });
+			toast.add({ title: `${items.length} item ditambahkan dari matriks`, description: "Lengkapi kode kegiatan, kode rekening, satuan, dan volumenya di tab Item draft.", color: "success" });
+			await loadDetail();
+			await loadList();
+		} catch (err) {
+			toast.add({ title: "Gagal menambah item", description: errorMessage(err), color: "error" });
+		} finally {
+			selesai();
 		}
 	};
 	// Harga toko dipakai dari tab SIPLah: muat ulang total draft tanpa mengosongkan hasil perbandingan.
@@ -356,9 +496,11 @@
 	const deleteItem = async (it: DraftItem) => {
 		if (!selectedId.value) return;
 		const id = selectedId.value;
+		const sebelum = new Set(pelanggaran.value.map((p) => p.id));
 		await run(() => api.rkasDraftItemDelete(id, it.id));
 		await loadDetail();
 		await loadList();
+		beriTahuPelanggaranBaru(sebelum);
 	};
 
 	const { open: openPrint } = usePrint();

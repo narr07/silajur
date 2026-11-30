@@ -140,13 +140,16 @@
 	<!-- Lembar 2: Berita Acara Pemeriksaan Kas (tanpa kop) -->
 	<PrintSheet>
 		<div class="doc rpk">
-			<p class="text-center text-[14pt] font-bold mb-5">
+			<p class="text-center text-[14pt] font-bold">
 				BERITA ACARA PEMERIKSAAN KAS
+			</p>
+			<p class="text-center mb-5">
+				Nomor: {{ nomor?.trim() || TITIK }}
 			</p>
 			<p>
 				Pada hari ini <i>{{ hari }}</i> tanggal <i>{{ terbilang(tglDate.getDate()) }}</i> bulan <i>{{ BULAN[reg.month - 1] }}</i>
 				tahun <i>{{ terbilang(reg.year) }}</i>, yang bertanda tangan di bawah ini, kami Kepala Sekolah yang ditunjuk berdasarkan
-				Surat Keputusan Nomor: {{ pejabat?.skKepalaSekolah || "........................................" }}
+				Surat Keputusan Nomor: {{ sk.kepalaSekolah || TITIK }}
 			</p>
 			<PrintFields
 				class="my-2"
@@ -168,8 +171,8 @@
 				</template>
 			</PrintFields>
 			<p>
-				Yang berdasarkan Surat Keputusan Nomor {{ pejabat?.skBendahara || "........................................" }}
-				tanggal {{ pejabat?.tanggalSkBendahara || "...................." }} ditugaskan dengan pengurusan uang dana
+				Yang berdasarkan Surat Keputusan Nomor {{ sk.bendahara || TITIK }}
+				tanggal {{ sk.tanggalBendahara || "...................." }} ditugaskan dengan pengurusan uang dana
 				Bantuan Operasional Sekolah (BOS). Berdasarkan pemeriksaan kas serta bukti-bukti dalam pengurusan itu,
 				kami menemui kenyataan sebagai berikut:
 			</p>
@@ -261,12 +264,30 @@
 </template>
 
 <script lang="ts" setup>
-	const props = defineProps<{ reg: RegisterKas, pecahan: Pecahan, catatan?: string | null }>();
+	/**
+	 * `nomor`: nomor BA Pemeriksaan Kas. `sk*`: isian dari halaman Register Kas; kosong = dari Pengaturan,
+	 * keduanya kosong = titik-titik untuk ditulis tangan.
+	 */
+	const props = defineProps<{
+		reg: RegisterKas
+		pecahan: Pecahan
+		catatan?: string | null
+		nomor?: string
+		skKepalaSekolah?: string
+		skBendahara?: string
+		tanggalSkBendahara?: string
+	}>();
 	const { pengaturan, sekolah } = useDocContext();
 
 	const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
 	const pejabat = computed(() => pengaturan.value?.pejabat);
+	const TITIK = "........................................";
+	const sk = computed(() => ({
+		kepalaSekolah: props.skKepalaSekolah?.trim() || pejabat.value?.skKepalaSekolah,
+		bendahara: props.skBendahara?.trim() || pejabat.value?.skBendahara,
+		tanggalBendahara: props.tanggalSkBendahara?.trim() || pejabat.value?.tanggalSkBendahara
+	}));
 	const namaSekolah = computed(() => sekolah.value?.nama ?? "");
 	const rp = (n: number) => `Rp ${angka(n)}`;
 

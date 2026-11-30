@@ -104,13 +104,13 @@
 							<UInput v-model="form.berangkatDari" class="w-full" />
 						</UFormField>
 						<UFormField label="Tanggal berangkat" :hint="hariDari(form.tanggalBerangkat)">
-							<UInput v-model="form.tanggalBerangkat" type="date" class="w-full" />
+							<InputTanggal v-model="form.tanggalBerangkat" />
 						</UFormField>
 						<UFormField label="Tanggal kembali" :hint="`Lama: ${lamaTeks(form)}`">
-							<UInput v-model="form.tanggalKembali" type="date" class="w-full" />
+							<InputTanggal v-model="form.tanggalKembali" />
 						</UFormField>
 						<UFormField label="Jam berangkat">
-							<UInput v-model="form.jamBerangkat" type="time" />
+							<InputJam v-model="form.jamBerangkat" />
 						</UFormField>
 						<UFormField label="Alat angkutan">
 							<UInput v-model="form.angkutan" placeholder="Kendaraan umum / kendaraan pribadi" class="w-full" />
@@ -236,7 +236,7 @@
 							<PenomoranAmbilNomor v-model:nomor="form.nomorSuratTugas" :sumber="`sppd:${selectedKey}:tugas`" urutan="surat-tugas" :perihal="`Surat Tugas ${form.maksud}`" :tgl-surat="form.tanggalSurat" :tujuan="form.tujuan" class="mt-1.5" />
 						</UFormField>
 						<UFormField label="Tanggal surat tugas / SPD" :hint="hariDari(form.tanggalSurat)">
-							<UInput v-model="form.tanggalSurat" type="date" class="w-full" />
+							<InputTanggal v-model="form.tanggalSurat" />
 						</UFormField>
 						<UFormField
 							label="Dasar surat tugas"
@@ -291,7 +291,7 @@
 							<UInput v-model="form.nomorKuitansi" class="w-full" />
 						</UFormField>
 						<UFormField label="Tanggal kuitansi (dibayar)" :hint="hariDari(form.tanggalBayar)">
-							<UInput v-model="form.tanggalBayar" type="date" class="w-full" />
+							<InputTanggal v-model="form.tanggalBayar" />
 						</UFormField>
 						<UFormField label="Sumber dana" class="sm:col-span-2">
 							<UInput v-model="form.sumberDana" placeholder="BOSP Reguler" class="w-full" />
@@ -343,7 +343,7 @@
 						<UInput v-model="surat.nomor" placeholder="800.1.10.3/122/SEKRET/2026" class="w-full" />
 					</UFormField>
 					<UFormField label="Tanggal surat">
-						<UInput v-model="surat.tanggal" type="date" class="w-full" />
+						<InputTanggal v-model="surat.tanggal" />
 					</UFormField>
 					<UFormField label="Perihal / Hal" class="sm:col-span-2">
 						<UInput v-model="surat.perihal" placeholder="Undangan Bimtek" class="w-full" />

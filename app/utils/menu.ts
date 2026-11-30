@@ -28,9 +28,11 @@ export const menuGroups: MenuGroup[] = [
 		pages: [
 			{ label: "Kertas Kerja (RKAS)", icon: "i-lucide-file-spreadsheet", to: "/penganggaran/kertas-kerja", phase: 4, description: "RKAS per program, kegiatan, rekening, dan item dengan distribusi bulanan." },
 			{ label: "Penganggaran RKAS", icon: "i-lucide-pencil-ruler", to: "/penganggaran/rkas", phase: 5, description: "Penyusun draft RKAS lokal: versi Awal, Perubahan, Pergeseran." },
-			{ label: "Cari Barang & Rekening", icon: "i-lucide-search", to: "/penganggaran/standar-harga", phase: 5, description: "Cari katalog standar harga ARKAS dan salin kode rekening." },
+			{ label: "Aturan Anggaran", icon: "i-lucide-scale", to: "/penganggaran/aturan", phase: 5, description: "Aturan porsi (buku min. 10%), kode kegiatan pilihan, dan matriks kegiatan: nasional bawaan, kabupaten/lainnya diimpor dari Excel." },
+			{ label: "Cari Barang & Kode", icon: "i-lucide-search", to: "/penganggaran/standar-harga", phase: 5, description: "Cari katalog standar harga ARKAS, kode rekening, dan referensi kode kegiatan." },
 			{ label: "Belanja", icon: "i-lucide-shopping-cart", to: "/penganggaran/belanja", phase: 5, description: "Rencana belanja RKAS per bulan dan perbandingan kecocokan produk toko SIPLah." },
 			{ label: "Toko SIPLah", icon: "i-lucide-store", to: "/penganggaran/siplah", phase: 5, description: "Kelola toko dan katalog produk SIPLah." },
+			{ label: "Bandingkan Semua Toko", icon: "i-lucide-columns-3", to: "/penganggaran/siplah-semua", phase: 5, description: "Satu item RKAS dibandingkan di semua toko SIPLah sekaligus: harga per toko, toko termurah, dan total hemat." },
 			{ label: "Realisasi Belanja", icon: "i-lucide-chart-column", to: "/penganggaran/realisasi", phase: 4, description: "Rencana RKAS dibandingkan realisasi BKU per item dan per bulan." }
 		]
 	},

@@ -20,18 +20,10 @@
 
 	const SIZES = { A4: [210, 297], F4: [210, 330], A5: [148, 210] } as const;
 	/**
-	 * Kotak margin halaman: judul dokumen di kiri bawah, nomor halaman di kanan bawah. Dengan kotak
-	 * margin terisi, header/footer bawaan browser (alamat, tanggal) tidak ikut dicetak.
+	 * Kotak margin halaman sengaja dikosongkan: tanpa judul dokumen dan nomor halaman di kaki halaman.
+	 * Kotak yang didefinisikan (meski isinya "") membuat header/footer bawaan browser (alamat, tanggal) tidak ikut dicetak.
 	 */
-	const { job, kertas } = usePrint();
-	const marginBoxes = computed(() => [
-		"@top-left { content: \"\" }",
-		"@top-center { content: \"\" }",
-		"@top-right { content: \"\" }",
-		`@bottom-left { content: ${teksCss(job.value?.title ?? "")}; font: 8pt Arial, sans-serif; color: #555; }`,
-		"@bottom-center { content: \"\" }",
-		"@bottom-right { content: \"Halaman \" counter(page); font: 8pt Arial, sans-serif; color: #555; }"
-	].join(" "));
+	const { kertas } = usePrint();
 	/** Margin cetak minimum (mm) agar isi tidak terpotong printer. */
 	const MIN_MARGIN = 10;
 
@@ -64,7 +56,7 @@
 		return {
 			style: [{
 				key: `page-${pageName.value}`,
-				innerHTML: `@page ${pageName.value} { size: ${l.width}mm ${l.height}mm; margin: ${l.top}mm ${l.side}mm ${l.bottom}mm ${l.side}mm; ${marginBoxes.value} }`
+				innerHTML: `@page ${pageName.value} { size: ${l.width}mm ${l.height}mm; margin: ${l.top}mm ${l.side}mm ${l.bottom}mm ${l.side}mm; ${MARGIN_KOSONG} }`
 			}]
 		};
 	});

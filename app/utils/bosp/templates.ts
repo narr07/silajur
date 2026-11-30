@@ -1,13 +1,15 @@
 // Template naskah surat BOSP (RKAS, SK Tim BOSP, pengadaan, honor, transparansi).
 // Dipindahkan dari Ceklis SD supaya semua administrasi BOSP ada di SiLajur.
 import type { Block, Sign } from "./blocks";
+import type { PolaOrang } from "./orang";
 import type { ProfilSurat as Profil } from "./profil";
+import { jabatanNip, unsurSk } from "./orang";
 import { namaSekolahPendek } from "./profil";
 import { hariTgl, rp as rupiah, ejaAngka as terbilang, tglPanjang, tglTerbilang } from "./tanggal";
 
 export type PeranBosp = "kepsek" | "bendahara";
 
-export type FieldType = "text" | "date" | "textarea" | "number";
+export type FieldType = "text" | "date" | "textarea" | "number" | "jam";
 export interface Field {
 	key: string
 	label: string
@@ -15,6 +17,10 @@ export interface Field {
 	/** Nilai bawaan; fungsi menerima profil dan tahun anggaran aktif. */
 	default?: string | ((p: Profil, ta: number) => string)
 	hint?: string
+	/** Isian daftar orang: tampilkan tombol "Ambil dari Pengaturan"; pola = kolom satu baris per orang. */
+	orang?: PolaOrang
+	/** Isian satu nama: bisa dipilih dari Pengaturan; `nip` = kunci isian NIP yang ikut terisi. */
+	pilihOrang?: { nip?: string }
 }
 export type Values = Record<string, string>;
 
@@ -85,16 +91,16 @@ export const rkasFields: Field[] = [
 	{ key: "nomorUndangan", label: "Nomor undangan", default: (p, ta) => `___/___/${p.kodeSurat}/${ta}`, hint: "Pola SE Bupati Majalengka 7/2025: K/N/S/Y. Klik \"Ambil nomor dari Agenda\"." },
 	{ key: "nomorBa", label: "Nomor berita acara", default: (p, ta) => `___/BA.___/${p.kodeSurat}/${ta}`, hint: "Pola SE: K/BA.N/S/Y." },
 	{ key: "tglRapat", label: "Tanggal rapat", type: "date", default: (_, ta) => `${ta}-01-08` },
-	{ key: "waktu", label: "Waktu", default: "Pukul 08.30 WIB s.d. selesai" },
+	{ key: "waktu", label: "Waktu mulai", type: "jam", default: "Pukul 08.30 WIB s.d. selesai" },
 	{ key: "tempat", label: "Tempat", default: (p) => `Ruang Rapat ${S(p)}` },
 	{ key: "agenda", label: "Agenda (satu per baris)", type: "textarea", default: (_, ta) => `Evaluasi Rapor Pendidikan dan program sekolah TA ${ta - 1}\nPerencanaan prioritas program kegiatan TA ${ta} (Perencanaan Berbasis Data)\nPembahasan alokasi anggaran BOSP Reguler TA ${ta} sesuai Permendikdasmen 8/2026\nPenyampaian pertimbangan Komite Sekolah\nFinalisasi dan persetujuan draf RKAS 2026` },
-	{ key: "komite", label: "Ketua Komite Sekolah", default: (p) => p.komite },
-	{ key: "anggotaKomite", label: "Anggota komite / perwakilan orang tua yang diundang (satu per baris)", type: "textarea", default: "" },
-	{ key: "notulis", label: "Notulis", default: "" },
+	{ key: "komite", label: "Ketua Komite Sekolah", default: (p) => p.komite, pilihOrang: {} },
+	{ key: "anggotaKomite", label: "Anggota komite / perwakilan orang tua yang diundang (satu per baris)", type: "textarea", default: "", orang: (o) => [o.nama] },
+	{ key: "notulis", label: "Notulis", default: "", pilihOrang: { nip: "nipNotulis" } },
 	{ key: "nipNotulis", label: "NIP notulis", default: "" },
-	{ key: "perwakilanGuru", label: "Perwakilan dewan guru (penandatangan BA)", default: "" },
+	{ key: "perwakilanGuru", label: "Perwakilan dewan guru (penandatangan BA)", default: "", pilihOrang: { nip: "nipPerwakilan" } },
 	{ key: "nipPerwakilan", label: "NIP perwakilan guru", default: "" },
-	{ key: "jamSelesai", label: "Rapat selesai pukul", default: "13.00 WIB" },
+	{ key: "jamSelesai", label: "Rapat selesai pukul", type: "jam", default: "13.00 WIB" },
 	{ key: "arahan", label: "Pengarahan kepala sekolah", type: "textarea", default: (_, ta) => `Penyusunan RKAS TA ${ta} wajib mengacu pada Perencanaan Berbasis Data (PBD) dari Rapor Pendidikan dan Juknis BOSP terbaru (Permendikdasmen Nomor 8 Tahun 2026). Prioritas tahun ${ta}: peningkatan literasi dan numerasi, pembelajaran mendalam, sarana pembelajaran digital, serta sanitasi dan lingkungan sekolah ramah anak. Batas komponen wajib dipatuhi: honor paling banyak 20%, buku paling sedikit 10%, dan pemeliharaan sarana prasarana paling banyak 20% dari total alokasi. Belanja barang/jasa mengikuti Permendikdasmen Nomor 15 Tahun 2026.` },
 	{ key: "pagu", label: "Estimasi pagu BOSP Reguler (Rp)", type: "number", default: "", hint: "Kosongkan jika belum ada pagu definitif" },
 	{ key: "aspirasi", label: "Aspirasi kebutuhan (format: Pengusul|Usulan)", type: "textarea", default: "Guru PJOK|Pengadaan dan peremajaan sarana olahraga (bola voli, bola sepak anak, matras senam, perlengkapan atletik mini) untuk persiapan O2SN\nGuru PAI|Buku Juz Amma, alat peraga praktik ibadah, sound portabel untuk pembiasaan keagamaan, kegiatan PHBI\nGuru Kelas|Buku bacaan penunjang literasi/perpustakaan kelas, kertas dan toner untuk asesmen, perbaikan papan tulis dan pencahayaan kelas" },
@@ -281,7 +287,7 @@ const skTemplates: Template[] = [
 			{ key: "nomor", label: "Nomor SK", default: (p, ta) => `___/Kep.___-${p.kodeSurat}/${ta}`, hint: "Pola SE Bupati Majalengka 7/2025: K/Kep.N-S/Y. Klik \"Ambil nomor dari Agenda\"." },
 			{ key: "tgl", label: "Tanggal penetapan", type: "date", default: (_, ta) => `${ta}-01-02` },
 			{ key: "ta", label: "Tahun anggaran", default: (_, ta) => String(ta) },
-			{ key: "anggota", label: "Anggota (Nama|Unsur|Tugas)", type: "textarea", default: (p) => `${p.operator || TITIK}|Guru/Operator|Pendataan Dapodik & publikasi penggunaan dana\n${TITIK}|Guru|Sekretaris, notulensi & administrasi SPJ\n${p.komite || TITIK}|Komite Sekolah|Pertimbangan dan pengawasan penggunaan dana\n${TITIK}|Orang Tua/Wali|Pengawasan dan penyampaian aspirasi orang tua` }
+			{ key: "anggota", label: "Anggota (Nama|Unsur|Tugas)", type: "textarea", default: (p) => `${p.operator || TITIK}|Guru/Operator|Pendataan Dapodik & publikasi penggunaan dana\n${TITIK}|Guru|Sekretaris, notulensi & administrasi SPJ\n${p.komite || TITIK}|Komite Sekolah|Pertimbangan dan pengawasan penggunaan dana\n${TITIK}|Orang Tua/Wali|Pengawasan dan penyampaian aspirasi orang tua`, orang: (o) => [o.nama, unsurSk(o), ""] }
 		],
 		build: (p, v) => sk(p, {
 			nomor: v.nomor!,
@@ -419,7 +425,7 @@ const keuangan: Template[] = [
 			{ key: "tgl", label: "Tanggal pembayaran", type: "date", default: (_, ta) => `${ta}-11-15` },
 			{ key: "bulan", label: "Bulan / periode", default: (_, ta) => `November ${ta}` },
 			{ key: "kegiatan", label: "Nama kegiatan / mata anggaran", default: "Pembayaran Honorarium Guru Tidak Tetap / Tenaga Kependidikan" },
-			{ key: "daftar", label: "Penerima (Nama|Jabatan/NUPTK|Bruto|Tarif PPh %)", type: "textarea", default: "Nama Penerima Honor|Guru Agama Islam / NUPTK|1500000|0", hint: "Tarif PPh 21 TER kategori A: 0% untuk bruto s.d. Rp5.400.000/bulan (sesuai PP 58/2023)." }
+			{ key: "daftar", label: "Penerima (Nama|Jabatan/NUPTK|Bruto|Tarif PPh %)", type: "textarea", default: "Nama Penerima Honor|Guru Agama Islam / NUPTK|1500000|0", hint: "Tarif PPh 21 TER kategori A: 0% untuk bruto s.d. Rp5.400.000/bulan (sesuai PP 58/2023).", orang: (o) => [o.nama, jabatanNip(o), "", "0"] }
 		],
 		build: (p, v) => {
 			const rows = kolom(v.daftar).map((x, i) => {

@@ -28,6 +28,8 @@ src-tauri/gen/
 *.xlsx
 *.pdf
 /SPPD 2026/
+# Bahan rujukan pribadi (referensi kode kegiatan dsb.), tidak ikut repo
+/sumber/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/

@@ -116,6 +116,49 @@
 					</dl>
 				</UCard>
 			</div>
+
+			<UCard v-if="reg">
+				<template #header>
+					<p class="font-medium">
+						Isian Berita Acara Pemeriksaan Kas
+					</p>
+					<p class="text-xs text-muted">
+						Nomor bisa diambil otomatis dari Agenda Surat atau diketik manual. Kosongkan bila ingin ditulis tangan.
+					</p>
+				</template>
+				<div class="grid gap-4 sm:grid-cols-2">
+					<UFormField label="Nomor Berita Acara" help="Tersimpan per bulan dan sumber dana.">
+						<UInput v-model="nomorBa" :disabled="!siapBa" placeholder="mis. 900/BA.3/SDN1/2026" class="w-full font-mono" />
+						<PenomoranAmbilNomor
+							v-model:nomor="nomorBa"
+							:sumber="`ba-kas:${year}:${kunciBulan}`"
+							urutan="ba-kas"
+							:perihal="`Berita Acara Pemeriksaan Kas ${BULAN[month - 1]} ${year}`"
+							:tgl-surat="tglTutup"
+							jenis-naskah="berita-acara"
+							class="mt-1.5"
+						/>
+					</UFormField>
+					<UFormField label="Nomor SK Kepala Sekolah" help="Otomatis dari Pengaturan › Pejabat; perubahan di sini ikut tersimpan ke sana.">
+						<UInput v-model="sk.skKepalaSekolah" :disabled="!siapSk" class="w-full font-mono" />
+					</UFormField>
+					<UFormField label="Nomor SK Bendahara" help="Otomatis dari Pengaturan › Pejabat; bisa diambil dari Agenda Surat bila SK dibuat sekolah.">
+						<UInput v-model="sk.skBendahara" :disabled="!siapSk" class="w-full font-mono" />
+						<PenomoranAmbilNomor
+							v-model:nomor="sk.skBendahara"
+							:sumber="`sk-bendahara:${year}`"
+							urutan="sk-bendahara"
+							:perihal="`Keputusan Kepala Sekolah tentang Penunjukan Bendahara BOSP TA ${year}`"
+							tgl-surat=""
+							jenis-naskah="keputusan"
+							class="mt-1.5"
+						/>
+					</UFormField>
+					<UFormField label="Tanggal SK Bendahara" help="Ketik tgl/bln/thn atau pilih dari kalender.">
+						<InputTanggal v-model="sk.tanggalSkBendahara" format="panjang" :disabled="!siapSk" />
+					</UFormField>
+				</div>
+			</UCard>
 		</div>
 	</LayoutPageShell>
 </template>
@@ -139,6 +182,69 @@
 	const error = ref("");
 
 	const fundArg = computed(() => (fund.value === ALL_FUNDS ? null : fund.value));
+	const tglTutup = computed(() => (year.value ? akhirBulan(year.value, month.value) : ""));
+
+	// ---- Nomor BA: tersimpan per tahun, kunci = sumber dana + bulan ----
+	interface IsianBaKas { nomor: Record<string, string> }
+	const isianBa = ref<IsianBaKas>({ nomor: {} });
+	const siapBa = ref(false);
+	const kunciBa = computed(() => `laporan.register-kas.${year.value}`);
+	const kunciBulan = computed(() => `${fund.value || "semua"}:${month.value}`);
+	const nomorBa = computed({
+		get: () => isianBa.value.nomor[kunciBulan.value] ?? "",
+		set: (v: string) => {
+			isianBa.value.nomor[kunciBulan.value] = v;
+		}
+	});
+	const muatBa = async () => {
+		siapBa.value = false;
+		if (!year.value) return;
+		const tersimpan = await api.settingsGet<IsianBaKas>(kunciBa.value).catch(() => null);
+		isianBa.value = { nomor: { ...tersimpan?.nomor } };
+		// Tunggu watcher isian lewat dulu supaya memuat tidak ikut menyimpan.
+		await nextTick();
+		siapBa.value = true;
+	};
+	watch(year, muatBa, { immediate: true });
+	const simpanBa = useDebounceFn(async () => {
+		try {
+			await api.settingsSet(kunciBa.value, toRaw(isianBa.value));
+		} catch (err) {
+			toast.add({ title: "Nomor berita acara gagal disimpan", description: errorMessage(err), color: "error" });
+		}
+	}, 600);
+	watch(isianBa, () => {
+		if (siapBa.value) simpanBa();
+	}, { deep: true });
+
+	// ---- Nomor SK: dibaca dari & disimpan ke Pengaturan › Pejabat (satu sumber untuk semua dokumen) ----
+	const sk = reactive({ skKepalaSekolah: "", skBendahara: "", tanggalSkBendahara: "" });
+	const siapSk = ref(false);
+	const muatSk = async () => {
+		siapSk.value = false;
+		const view = await api.pengaturanGet(year.value).catch(() => null);
+		const p = view?.efektif.pejabat;
+		Object.assign(sk, { skKepalaSekolah: p?.skKepalaSekolah ?? "", skBendahara: p?.skBendahara ?? "", tanggalSkBendahara: p?.tanggalSkBendahara ?? "" });
+		await nextTick();
+		siapSk.value = true;
+	};
+	watch(year, muatSk, { immediate: true });
+	const simpanSkSekarang = async () => {
+		const view = await api.pengaturanGet(year.value);
+		const t = view.tersimpan;
+		if (t.pejabat.skKepalaSekolah === sk.skKepalaSekolah && t.pejabat.skBendahara === sk.skBendahara && t.pejabat.tanggalSkBendahara === sk.tanggalSkBendahara) return;
+		await api.pengaturanSet({ ...t, pejabat: { ...t.pejabat, ...sk } });
+	};
+	const simpanSk = useDebounceFn(async () => {
+		try {
+			await simpanSkSekarang();
+		} catch (err) {
+			toast.add({ title: "Nomor SK gagal disimpan ke Pengaturan", description: errorMessage(err), color: "error" });
+		}
+	}, 800);
+	watch(sk, () => {
+		if (siapSk.value) simpanSk();
+	});
 	const fisik = computed(() =>
 		KERTAS.reduce((s, v) => s + v * (pecahan.kertas[v] ?? 0), 0) + LOGAM.reduce((s, v) => s + v * (pecahan.logam[v] ?? 0), 0));
 	const selisih = computed(() => fisik.value - (reg.value?.saldoTunai ?? 0));
@@ -183,6 +289,10 @@
 	const print = () => {
 		if (!reg.value) return;
 		const v = value();
-		open({ title: `Register Penutupan Kas ${BULAN[month.value - 1]} ${year.value}`, component: RegisterPenutupanKas, props: { reg: reg.value, pecahan: v.pecahan, catatan: v.catatan } });
+		open({
+			title: `Register Penutupan Kas ${BULAN[month.value - 1]} ${year.value}`,
+			component: RegisterPenutupanKas,
+			props: { reg: reg.value, pecahan: v.pecahan, catatan: v.catatan, nomor: nomorBa.value, ...toRaw(sk) }
+		});
 	};
 </script>

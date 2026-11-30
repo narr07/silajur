@@ -4,6 +4,9 @@
 			<UButton icon="i-lucide-plus" color="primary" @click="modalTambah = true">
 				Tambah Toko SIPLah
 			</UButton>
+			<UButton v-if="tokoList.length > 1" icon="i-lucide-columns-3" color="neutral" variant="outline" to="/penganggaran/siplah-semua">
+				Bandingkan Semua Toko
+			</UButton>
 			<UButton
 				v-if="selectedToko && matchReport"
 				color="neutral"
@@ -308,6 +311,7 @@
 									:data="filteredMatchItems"
 									:columns="matchColumns"
 									sticky
+									:empty="pesanKosong"
 									class="min-h-60"
 									:ui="{ td: 'py-2 text-xs', th: 'py-2.5 text-xs font-semibold' }"
 								>
@@ -442,18 +446,7 @@
 
 					<!-- TAB 2: KATALOG PRODUK TOKO -->
 					<div v-else-if="tabAktif === 'katalog'" class="flex min-h-0 flex-1 flex-col gap-3">
-						<div class="flex items-center gap-2">
-							<UInput
-								v-model="searchProdukKatalog"
-								icon="i-lucide-search"
-								size="sm"
-								placeholder="Cari produk toko yang tersimpan..."
-								class="w-full sm:w-80"
-							/>
-							<span class="text-xs text-muted ml-auto">
-								{{ filteredKatalogProduk.length }} produk ditemukan
-							</span>
-						</div>
+						<SiplahSaringProduk v-model="saringKatalog" :jumlah="filteredKatalogProduk.length" />
 
 						<div class="flex-1 min-h-0 min-w-0 w-full border border-default overflow-x-auto">
 							<UTable
@@ -735,14 +728,15 @@
 	const loadingMatch = ref(false);
 
 	const filterItemSearch = ref("");
-	const filterStatus = ref<string>("semua");
+	// Bawaan "cocok": daftar hanya berisi item RKAS yang ada di toko terpilih, jadi tiap toko tampil berbeda.
+	const filterStatus = ref<string>("cocok");
 	const statusFilters = [
-		{ label: "Semua", value: "semua" },
-		{ label: "Cocok", value: "cocok" },
+		{ label: "Ada di toko ini", value: "cocok" },
 		{ label: "Lebih Murah", value: "lebih_murah" },
 		{ label: "Sesuai", value: "sesuai" },
 		{ label: "Lebih Mahal", value: "lebih_mahal" },
-		{ label: "Belum Cocok", value: "tidak_cocok" }
+		{ label: "Tidak ada di toko ini", value: "tidak_cocok" },
+		{ label: "Semua item RKAS", value: "semua" }
 	];
 
 	// Dialog tambah toko
@@ -758,7 +752,7 @@
 	const activeMatchItem = ref<SiplahMatchItem | null>(null);
 	const searchManualCandidate = ref("");
 	const katalogProduk = ref<SiplahProduk[]>([]);
-	const searchProdukKatalog = ref("");
+	const saringKatalog = ref<SaringProduk>(saringanKosong());
 
 	const filteredTokoList = computed(() => {
 		const q = searchToko.value.trim().toLowerCase();
@@ -808,6 +802,14 @@
 	watch([selectedTokoId, sourceMode, year], () => {
 		loadMatch();
 		loadKatalog();
+	});
+	const pesanKosong = computed(() => (filterStatus.value === "cocok"
+		? "Belum ada item RKAS yang cocok dengan produk toko ini. Coba sinkronkan produk, atau buka filter \"Tidak ada di toko ini\" untuk mencari manual."
+		: "Tidak ada item."));
+	// Ganti toko: mulai lagi dari daftar item yang ada di toko itu.
+	watch(selectedTokoId, () => {
+		filterStatus.value = "cocok";
+		filterItemSearch.value = "";
 	});
 
 	onMounted(async () => {
@@ -919,11 +921,7 @@
 		return katalogProduk.value.filter((p) => p.nama.toLowerCase().includes(q)).slice(0, 30);
 	});
 
-	const filteredKatalogProduk = computed(() => {
-		const q = searchProdukKatalog.value.trim().toLowerCase();
-		if (!q) return katalogProduk.value;
-		return katalogProduk.value.filter((p) => p.nama.toLowerCase().includes(q));
-	});
+	const filteredKatalogProduk = computed(() => saringProduk([...katalogProduk.value], saringKatalog.value));
 
 	const countPerStatus = (status: string) => {
 		if (!matchReport.value) return 0;

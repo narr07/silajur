@@ -56,11 +56,8 @@
 	const pageStyle = computed(() => {
 		const [w, h] = kertasAktif.value === "F4" ? ["210mm", "330mm"] : ["210mm", "297mm"];
 		const size = job.value?.landscape ? `${h} ${w}` : `${w} ${h}`;
-		// Kotak margin: judul dokumen + nomor halaman, menggantikan header/footer bawaan browser (alamat URL, tanggal).
-		const boxes = "@top-left { content: \"\" } @top-center { content: \"\" } @top-right { content: \"\" } @bottom-center { content: \"\" } "
-			+ `@bottom-left { content: ${teksCss(job.value?.title ?? "")}; font: 8pt Arial, sans-serif; color: #555; } `
-			+ "@bottom-right { content: \"Halaman \" counter(page); font: 8pt Arial, sans-serif; color: #555; }";
-		return `@page { size: ${size}; margin: 10mm; ${boxes} }`;
+		// Kotak margin kosong: tanpa judul & nomor halaman, dan menahan header/footer bawaan browser.
+		return `@page { size: ${size}; margin: 10mm; ${MARGIN_KOSONG} }`;
 	});
 
 	useHead(() => ({ style: job.value ? [{ key: "print-page", innerHTML: pageStyle.value }] : [] }));

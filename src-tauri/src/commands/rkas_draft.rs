@@ -36,11 +36,21 @@ pub fn rkas_draft_list(state: State<'_, AppState>, year: i32) -> AppResult<Vec<D
 }
 
 /// Draft "Awal" dari RKAS yang berlaku di ARKAS (ARKAS hanya dibaca).
+///
+/// `sumber_tahun` = tahun RKAS ARKAS yang disalin; kosong = tahun draft. Untuk merencanakan
+/// tahun depan (RKAS-nya belum disahkan), salin RKAS tahun berjalan sebagai dasar.
 #[tauri::command(async)]
-pub fn rkas_draft_from_arkas(state: State<'_, AppState>, year: i32, fund: i64, nama: String) -> AppResult<String> {
+pub fn rkas_draft_from_arkas(
+	state: State<'_, AppState>,
+	year: i32,
+	fund: i64,
+	nama: String,
+	sumber_tahun: Option<i32>,
+) -> AppResult<String> {
 	let year = validate_year(year)?;
+	let sumber_tahun = validate_year(sumber_tahun.unwrap_or(year))?;
 	let nama = clean_name(&nama)?;
-	let items = state.with_arkas(|db| rkas::rkas_items(db, year))?;
+	let items = state.with_arkas(|db| rkas::rkas_items(db, sumber_tahun))?;
 	let items: Vec<DraftItem> = items
 		.into_iter()
 		.filter(|i| i.fund_id == fund)
@@ -66,9 +76,20 @@ pub fn rkas_draft_from_arkas(state: State<'_, AppState>, year: i32, fund: i64, n
 		})
 		.collect();
 	if items.is_empty() {
-		return Err(AppError::InvalidInput("RKAS sumber dana ini belum ada atau belum disahkan di ARKAS".into()));
+		return Err(AppError::InvalidInput(format!(
+			"RKAS {sumber_tahun} sumber dana ini belum ada atau belum disahkan di ARKAS. \
+			 Pakai RKAS tahun lain sebagai dasar, atau mulai dari draft kosong."
+		)));
 	}
 	state.app_db().draft_create(year, fund, &nama, "awal", None, &items)
+}
+
+/// Draft "Awal" kosong, diisi item satu per satu (mis. rencana tahun depan dari nol).
+#[tauri::command(async)]
+pub fn rkas_draft_empty(state: State<'_, AppState>, year: i32, fund: i64, nama: String) -> AppResult<String> {
+	let year = validate_year(year)?;
+	let nama = clean_name(&nama)?;
+	state.app_db().draft_create(year, fund, &nama, "awal", None, &[])
 }
 
 /// Salin draft menjadi versi Perubahan atau Pergeseran.

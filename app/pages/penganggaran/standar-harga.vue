@@ -1,7 +1,11 @@
 <template>
-	<LayoutPageShell title="Cari Barang & Rekening">
+	<LayoutPageShell title="Cari Barang & Kode">
+		<UTabs v-model="tabCari" :items="tabCariItems" :content="false" variant="link" class="mb-3 max-w-6xl" />
+
+		<AturanCariKodeKegiatan v-if="tabCari === 'kegiatan'" />
+
 		<UEmpty
-			v-if="!connected"
+			v-else-if="!connected"
 			icon="i-lucide-plug-zap"
 			title="ARKAS belum terhubung"
 			description="Hubungkan ARKAS untuk mencari katalog standar harga."
@@ -94,6 +98,11 @@
 	const { copy: clip } = useClipboard();
 	const input = useTemplateRef<{ inputRef?: HTMLInputElement }>("input");
 
+	const tabCari = ref<"barang" | "kegiatan">("barang");
+	const tabCariItems = [
+		{ label: "Barang & rekening", value: "barang", icon: "i-lucide-package-search" },
+		{ label: "Kode kegiatan", value: "kegiatan", icon: "i-lucide-list-tree" }
+	];
 	const keyword = ref("");
 	const results = ref<StandarHarga[]>([]);
 	const loading = ref(false);

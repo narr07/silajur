@@ -548,6 +548,72 @@ fn docx_target(path: &str, data: &[u8]) -> AppResult<PathBuf> {
 	Ok(p)
 }
 
+/// Kolom tabel Excel umum dari frontend: `jenis` = "teks" | "uang" | "angka".
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KolomXlsx {
+	pub judul: String,
+	pub lebar: f64,
+	pub jenis: String,
+}
+
+/// Tabel yang disusun di frontend (mis. Bandingkan Semua Toko), diekspor dengan format Excel yang sama.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TabelXlsx {
+	pub nama_lembar: String,
+	pub judul: String,
+	pub subjudul: String,
+	pub info: Vec<(String, String)>,
+	pub kolom: Vec<KolomXlsx>,
+	pub baris: Vec<Vec<serde_json::Value>>,
+	pub total: Option<Vec<serde_json::Value>>,
+}
+
+const MAKS_BARIS_TABEL: usize = 50_000;
+
+fn sel_tabel(kolom: &KolomXlsx, v: &serde_json::Value) -> Cell {
+	match (kolom.jenis.as_str(), v) {
+		(_, serde_json::Value::Null) => Cell::Empty,
+		("uang", serde_json::Value::Number(n)) => Cell::Money(n.as_f64().unwrap_or(0.0).round() as i64),
+		("angka", serde_json::Value::Number(n)) => Cell::Num(n.as_f64().unwrap_or(0.0)),
+		(_, serde_json::Value::String(t)) if t.is_empty() => Cell::Empty,
+		(_, serde_json::Value::String(t)) => Cell::Text(t.clone()),
+		(_, lain) => Cell::Text(lain.to_string()),
+	}
+}
+
+/// Ekspor tabel umum ke .xlsx (satu lembar).
+#[tauri::command(async)]
+pub fn export_tabel_xlsx(path: String, tabel: TabelXlsx) -> AppResult<String> {
+	if tabel.kolom.is_empty() || tabel.kolom.len() > 60 {
+		return Err(AppError::InvalidInput("jumlah kolom tabel tidak valid".into()));
+	}
+	if tabel.baris.len() > MAKS_BARIS_TABEL {
+		return Err(AppError::InvalidInput("tabel terlalu besar untuk diekspor".into()));
+	}
+	let mut target = PathBuf::from(path.trim());
+	if target.extension().is_none_or(|e| !e.eq_ignore_ascii_case("xlsx")) {
+		target.set_extension("xlsx");
+	}
+	let baris_sel = |b: &Vec<serde_json::Value>| tabel.kolom.iter().enumerate().map(|(i, k)| sel_tabel(k, b.get(i).unwrap_or(&serde_json::Value::Null))).collect::<Vec<_>>();
+	// Nama lembar Excel maks. 31 karakter dan tanpa karakter khusus.
+	let nama: String = tabel.nama_lembar.chars().filter(|c| !"[]:*?/\\".contains(*c)).take(31).collect();
+	let sheet = TableSheet {
+		name: if nama.trim().is_empty() { "Tabel" } else { nama.trim() },
+		title: &tabel.judul,
+		subtitle: tabel.subjudul.clone(),
+		info: tabel.info.iter().map(|(k, v)| (k.as_str(), v.clone())).collect(),
+		headers: tabel.kolom.iter().map(|k| (k.judul.as_str(), k.lebar.clamp(4.0, 80.0))).collect(),
+		rows: tabel.baris.iter().map(baris_sel).collect(),
+		totals: tabel.total.as_ref().map(baris_sel),
+	};
+	let mut wb = Workbook::new();
+	add_table_sheet(&mut wb, &sheet)?;
+	wb.save(&target)?;
+	Ok(target.display().to_string())
+}
+
 /// Simpan dokumen Word (.docx) Surat BOSP yang disusun di frontend ke lokasi pilihan pengguna.
 #[tauri::command(async)]
 pub fn simpan_docx(path: String, data: Vec<u8>) -> AppResult<String> {
@@ -561,6 +627,27 @@ mod tests {
 	use super::*;
 
 	const ZIP: &[u8] = b"PK\x03\x04isi";
+
+	#[test]
+	fn export_tabel_menulis_xlsx_dan_menolak_tabel_kosong() {
+		let dir = tempfile::tempdir().unwrap();
+		let kolom = |judul: &str, jenis: &str| KolomXlsx { judul: judul.into(), lebar: 12.0, jenis: jenis.into() };
+		let tabel = TabelXlsx {
+			nama_lembar: "Perbandingan/Toko".into(),
+			judul: "PERBANDINGAN".into(),
+			subjudul: "2027".into(),
+			info: vec![("Toko".into(), "A, B".into())],
+			kolom: vec![kolom("Uraian", "teks"), kolom("Harga", "uang"), kolom("Volume", "angka")],
+			baris: vec![vec!["Kertas".into(), 52000.into(), 2.5.into()], vec!["Spidol".into(), serde_json::Value::Null]],
+			total: None,
+		};
+		let hasil = export_tabel_xlsx(dir.path().join("banding").display().to_string(), tabel).unwrap();
+		assert!(hasil.ends_with(".xlsx"));
+		assert!(std::fs::read(&hasil).unwrap().starts_with(b"PK"));
+
+		let kosong = TabelXlsx { nama_lembar: "x".into(), judul: "x".into(), subjudul: String::new(), info: vec![], kolom: vec![], baris: vec![], total: None };
+		assert!(export_tabel_xlsx(dir.path().join("x").display().to_string(), kosong).is_err());
+	}
 
 	#[test]
 	fn docx_target_menambah_ekstensi() {

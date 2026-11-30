@@ -48,6 +48,8 @@
 				</UBadge>
 			</div>
 
+			<RkasPemetaanRingkas v-if="data" :items="data.items" />
+
 			<UTable
 				v-model:expanded="expanded"
 				:data="tree"

@@ -21,6 +21,7 @@
 		"rilis": "bun scripts/rilis.ts"
 	},
 	"dependencies": {
+		"@internationalized/date": "3.12.4",
 		"@nuxt/ui": "4.11.3",
 		"@tauri-apps/api": "2.12.1",
 		"@tauri-apps/plugin-dialog": "2.8.1",

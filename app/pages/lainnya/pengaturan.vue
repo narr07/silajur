@@ -26,7 +26,8 @@
 						<template #hint>
 							<SumberIsian :sumber="sumber('pejabat', f.key)" @reset="resetKe('pejabat', f.key)" />
 						</template>
-						<UInput v-model="form.pejabat[f.key]" :placeholder="f.hint" :inputmode="f.key.startsWith('nip') ? 'numeric' : undefined" />
+						<InputTanggal v-if="f.tanggal" v-model="form.pejabat[f.key]" format="panjang" />
+						<UInput v-else v-model="form.pejabat[f.key]" :placeholder="f.hint" :inputmode="f.key.startsWith('nip') ? 'numeric' : undefined" />
 					</UFormField>
 				</div>
 			</UCard>
@@ -156,7 +157,8 @@
 				</template>
 				<div class="grid sm:grid-cols-2 gap-4">
 					<UFormField v-for="f in baFields" :key="f.key" :label="f.label">
-						<UInput v-model="form.ba[f.key]" :placeholder="f.hint" />
+						<InputTanggal v-if="f.tanggal" v-model="form.ba[f.key]" format="panjang" />
+						<UInput v-else v-model="form.ba[f.key]" :placeholder="f.hint" />
 						<PenomoranAmbilNomor
 							v-if="f.key === 'nomor'"
 							v-model:nomor="form.ba.nomor"
@@ -245,7 +247,8 @@
 		guru.value.unshift(...calon.map((c) => ({ ...guruKosong(), ...c })));
 	};
 
-	const pejabatFields: { key: PejabatKey, label: string, hint: string }[] = [
+	/** `tanggal`: isian dipilih/diketik lewat InputTanggal dan disimpan sebagai "2 Januari 2026". */
+	const pejabatFields: { key: PejabatKey, label: string, hint: string, tanggal?: boolean }[] = [
 		{ key: "kepalaSekolah", label: "Kepala Sekolah", hint: "Nama kepala sekolah" },
 		{ key: "nipKepalaSekolah", label: "NIP Kepala Sekolah", hint: "Hanya angka" },
 		{ key: "bendahara", label: "Bendahara", hint: "Nama bendahara" },
@@ -258,7 +261,7 @@
 		{ key: "nipPetugasRekon", label: "NIP Petugas Rekonsiliasi", hint: "Hanya angka" },
 		{ key: "skKepalaSekolah", label: "Nomor SK Kepala Sekolah", hint: "Contoh: 100.3.3.2/KEP.148-DISDIK/2026" },
 		{ key: "skBendahara", label: "Nomor SK Bendahara", hint: "Contoh: 400.3.3.5/084-SD/2026" },
-		{ key: "tanggalSkBendahara", label: "Tanggal SK Bendahara", hint: "Contoh: 2 Januari 2026" }
+		{ key: "tanggalSkBendahara", label: "Tanggal SK Bendahara", hint: "Contoh: 2 Januari 2026", tanggal: true }
 	];
 	const kopFields: { key: KopKey, label: string, hint: string }[] = [
 		{ key: "pemerintah", label: "Baris 1 (pemerintah)", hint: "PEMERINTAH KABUPATEN ..." },
@@ -297,11 +300,11 @@
 			toast.add({ title: "Gagal memuat logo", description: errorMessage(err), color: "error" });
 		}
 	};
-	const baFields: { key: BaKey, label: string, hint: string }[] = [
+	const baFields: { key: BaKey, label: string, hint: string, tanggal?: boolean }[] = [
 		{ key: "nomor", label: "Nomor Berita Acara", hint: "Pola SE 7/2025: K/BA.N/S/Y, mis. 900.1/BA.3/SDN1/2026" },
-		{ key: "tanggalSurat", label: "Tanggal surat", hint: "Contoh: 01 Juli 2026" },
+		{ key: "tanggalSurat", label: "Tanggal surat", hint: "Contoh: 01 Juli 2026", tanggal: true },
 		{ key: "nomorSk", label: "Nomor SK", hint: "Nomor SK penunjukan" },
-		{ key: "tanggalSk", label: "Tanggal SK", hint: "Contoh: 02 Januari 2026" },
+		{ key: "tanggalSk", label: "Tanggal SK", hint: "Contoh: 02 Januari 2026", tanggal: true },
 		{ key: "tempat", label: "Tempat rekonsiliasi", hint: "Nama tempat" }
 	];
 	const siFields: { key: SiKey, label: string, hint: string, angka?: boolean }[] = [

@@ -1,4 +1,5 @@
 pub mod arkas;
+pub mod aturan;
 pub mod backup;
 pub mod bku;
 pub mod dokumen;

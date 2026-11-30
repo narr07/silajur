@@ -2,7 +2,7 @@
 // Jalankan: bun test
 
 import { describe, expect, test } from "bun:test";
-import { akhirBulan, angka, fileSafe, labelPeriode, rupiah, slugify, tanggalId, tanggalPanjang, teksCss } from "../app/utils/format";
+import { akhirBulan, angka, fileSafe, labelPeriode, MARGIN_KOSONG, rupiah, slugify, tanggalId, tanggalPanjang, teksCss } from "../app/utils/format";
 import { terbilang, terbilangRupiah } from "../app/utils/terbilang";
 
 describe("terbilang", () => {
@@ -108,6 +108,12 @@ describe("teks aman", () => {
 
 	test("slugify", () => {
 		expect(slugify("Buku Kas Umum")).toBe("buku-kas-umum");
+	});
+
+	test("kotak margin cetak kosong: tanpa judul dan nomor halaman", () => {
+		expect(MARGIN_KOSONG.match(/content: ""/g)).toHaveLength(6);
+		expect(MARGIN_KOSONG).not.toContain("counter(page)");
+		expect(MARGIN_KOSONG).toContain("@bottom-right");
 	});
 
 	test("teksCss membuang kutip dan backslash", () => {

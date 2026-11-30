@@ -13,7 +13,7 @@
 				<div class="space-y-4">
 					<UForm :state="form" class="grid sm:grid-cols-6 gap-3 items-end" @submit="save">
 						<UFormField label="Tanggal" class="sm:col-span-2">
-							<UInput v-model="form.tanggal" type="date" />
+							<InputTanggal v-model="form.tanggal" />
 						</UFormField>
 						<UFormField label="Arah" class="sm:col-span-2">
 							<USelect v-model="form.arah" :items="arahItems" />

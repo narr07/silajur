@@ -159,7 +159,7 @@
 						<UTextarea v-model="mergeForm.uraian" :rows="3" class="w-full" />
 					</UFormField>
 					<UFormField label="Tanggal (opsional)">
-						<UInput v-model="mergeForm.tanggal" type="date" />
+						<InputTanggal v-model="mergeForm.tanggal" />
 					</UFormField>
 				</div>
 			</template>
@@ -183,10 +183,10 @@
 						<UInput v-model="ovForm.noNota" :placeholder="ovTarget?.nota?.noNota || `NT/${ovTarget?.noBukti || '-'}/${ovTarget?.tanggal.slice(0, 4) ?? ''}`" />
 					</UFormField>
 					<UFormField label="Tanggal nota">
-						<UInput v-model="ovForm.tanggalNota" type="date" />
+						<InputTanggal v-model="ovForm.tanggalNota" />
 					</UFormField>
 					<UFormField label="Tanggal bayar">
-						<UInput v-model="ovForm.tanggalBayar" type="date" />
+						<InputTanggal v-model="ovForm.tanggalBayar" />
 					</UFormField>
 					<UFormField label="Untuk keperluan" class="sm:col-span-2">
 						<UTextarea v-model="ovForm.keperluan" :rows="3" class="w-full" :placeholder="ovTarget?.uraian" />
@@ -223,7 +223,7 @@
 							<UInputNumber v-model="tx.nominal" :min="0" locale="id-ID" :format-options="{ maximumFractionDigits: 0 }" size="sm" />
 						</UFormField>
 						<UFormField :label="i === 0 ? 'Tanggal setor' : undefined">
-							<UInput :model-value="tx.tanggalSetor ?? ''" type="date" size="sm" @update:model-value="(v) => (tx.tanggalSetor = String(v) || null)" />
+							<InputTanggal :model-value="tx.tanggalSetor" size="sm" :lebar="false" @update:model-value="(v) => (tx.tanggalSetor = v || null)" />
 						</UFormField>
 						<UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="sm" aria-label="Hapus pajak" @click="taxForm.splice(i, 1)" />
 					</div>

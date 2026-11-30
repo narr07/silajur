@@ -67,3 +67,11 @@ const CSS_UNSAFE = /["\\]/g;
 const SPASI = /\s+/g;
 /** Teks aman untuk nilai `content` CSS (mis. judul di margin halaman cetak), sudah berkutip. */
 export const teksCss = (v: string) => `"${v.replace(CSS_UNSAFE, "").replace(SPASI, " ")}"`;
+
+/**
+ * Semua kotak margin @page didefinisikan tapi kosong: tidak ada judul/nomor halaman di cetakan,
+ * dan header/footer bawaan browser (alamat URL, tanggal) juga tidak ikut tercetak.
+ */
+export const MARGIN_KOSONG = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
+	.map((k) => `@${k} { content: "" }`)
+	.join(" ");

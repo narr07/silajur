@@ -36,7 +36,29 @@
 					<div class="space-y-3">
 						<UFormField v-for="f in dok.fields" :key="f.key" :label="f.label" :help="f.hint">
 							<UTextarea v-if="f.type === 'textarea'" v-model="nilai[f.key]" :rows="4" autoresize class="w-full" />
-							<UInput v-else v-model="nilai[f.key]" :type="f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'" class="w-full" />
+							<InputTanggal v-else-if="f.type === 'date'" v-model="nilai[f.key]" />
+							<InputJam v-else-if="f.type === 'jam'" v-model="nilai[f.key]" format="teks" />
+							<USelectMenu
+								v-else-if="f.pilihOrang"
+								:model-value="nilai[f.key] || undefined"
+								:items="opsiOrang(nilai[f.key])"
+								value-key="value"
+								:filter-fields="['label', 'description']"
+								create-item
+								placeholder="Pilih dari Pengaturan atau ketik nama"
+								icon="i-lucide-user"
+								class="w-full"
+								@update:model-value="(v) => pilihNama(f, v ? String(v) : '')"
+								@create="(v: string) => pilihNama(f, v)"
+							/>
+							<UInput v-else v-model="nilai[f.key]" :type="f.type === 'number' ? 'number' : 'text'" class="w-full" />
+							<!-- Di luar rantai v-if di atas: tombol tambahan untuk isian daftar orang. -->
+							<BospAmbilOrang
+								v-if="f.orang"
+								:orang="orangPengaturan"
+								:teks="nilai[f.key] ?? ''"
+								@pilih="(o) => (nilai[f.key] = isiOrang(nilai[f.key] ?? '', o, f.orang!))"
+							/>
 							<PenomoranAmbilNomor
 								v-if="nomorSurat[f.key]"
 								v-model:nomor="nilai[f.key]!"
@@ -55,7 +77,8 @@
 				</UCard>
 			</div>
 
-			<div class="min-w-0 overflow-x-auto bg-elevated p-4">
+			<!-- Pratinjau menempel saat form digulir (xl), dengan guliran sendiri supaya kertas tetap terlihat. -->
+			<div class="min-w-0 overflow-x-auto bg-elevated p-4 xl:sticky xl:top-0 xl:self-start xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
 				<div class="mx-auto flex w-max flex-col items-center gap-6">
 					<BospNaskah v-if="siap" :blocks="blocks" :profil="profil" />
 				</div>
@@ -84,9 +107,10 @@
 
 <script lang="ts" setup>
 	import type { JenisNaskah } from "~/utils/agenda/agendaSurat";
-	import type { Values } from "~/utils/bosp/templates";
+	import type { Field, Values } from "~/utils/bosp/templates";
 	import BospNaskah from "~/components/Bosp/Naskah.vue";
 	import { buildDocx } from "~/utils/bosp/docx";
+	import { daftarOrang, isiOrang } from "~/utils/bosp/orang";
 	import { settingIsianSurat } from "~/utils/bosp/profil";
 	import { cariDokumen, nilaiAwal } from "~/utils/bosp/templates";
 
@@ -100,8 +124,21 @@
 	const { open: openPrint } = usePrint();
 	const { busy, save } = useSaveFile();
 	const { ta, profil, kurang, loading, load } = useSuratBosp();
+	/** Pejabat + daftar guru dari Pengaturan, untuk tombol "Ambil dari Pengaturan". */
+	const orangPengaturan = computed(() => daftarOrang(profil.value));
 
 	const nilai = ref<Values>({});
+	/** Pilihan nama untuk isian satu orang; nama ketikan sendiri tetap tampil sebagai pilihan. */
+	const opsiOrang = (kini?: string) => {
+		const opsi = orangPengaturan.value.map((o) => ({ label: o.nama, value: o.nama, description: [o.jabatan, o.nip].filter(Boolean).join(" · ") }));
+		return kini?.trim() && !opsi.some((o) => o.value === kini) ? [{ label: kini, value: kini, description: "Isian sendiri" }, ...opsi] : opsi;
+	};
+	/** Isi nama; NIP ikut terisi bila orangnya ada di Pengaturan (nama ketikan sendiri tidak menimpa NIP). */
+	const pilihNama = (f: Field, nama: string) => {
+		nilai.value[f.key] = nama.trim();
+		const o = orangPengaturan.value.find((x) => x.nama === nama);
+		if (f.pilihOrang?.nip && o) nilai.value[f.pilihOrang.nip] = o.nip;
+	};
 	const siap = ref(false);
 	const resetOpen = ref(false);
 

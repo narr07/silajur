@@ -262,6 +262,16 @@ export interface SiplahMatchReport {
 	items: SiplahMatchItem[]
 }
 
+export interface TabelXlsx {
+	namaLembar: string
+	judul: string
+	subjudul: string
+	info: [string, string][]
+	kolom: { judul: string, lebar: number, jenis: "teks" | "uang" | "angka" }[]
+	baris: (string | number | null)[][]
+	total?: (string | number | null)[] | null
+}
+
 export interface SiplahSyncResult {
 	tokoId: number
 	total: number
@@ -401,7 +411,15 @@ export const api = {
 	standarHargaSearch: (year: number, keyword: string) => call<StandarHarga[]>("standar_harga_search", { year, keyword }),
 	dashboard: (year: number, fund: number | null) => call<Dashboard>("dashboard", { year, fund }),
 	rkasDraftList: (year: number) => call<Draft[]>("rkas_draft_list", { year }),
-	rkasDraftFromArkas: (year: number, fund: number, nama: string) => call<string>("rkas_draft_from_arkas", { year, fund, nama }),
+	/** `sumberTahun`: tahun RKAS ARKAS yang disalin (bawaan = `year`), mis. RKAS 2026 sebagai dasar draft 2027. */
+	rkasDraftFromArkas: (year: number, fund: number, nama: string, sumberTahun?: number) => call<string>("rkas_draft_from_arkas", { year, fund, nama, sumberTahun: sumberTahun ?? null }),
+	rkasDraftEmpty: (year: number, fund: number, nama: string) => call<string>("rkas_draft_empty", { year, fund, nama }),
+
+	// ---- Aturan anggaran (paket nasional/kabupaten/sekolah) ----
+	aturanBacaExcel: (path: string) => call<ImporExcel>("aturan_baca_excel", { path }),
+	aturanTemplateExcel: (path: string) => call<string>("aturan_template_excel", { path }),
+	aturanPaketExport: (path: string, paket: PaketAturan[]) => call<string>("aturan_paket_export", { path, paket }),
+	aturanPaketImport: (path: string) => call<Partial<PaketAturan>[]>("aturan_paket_import", { path }),
 	rkasDraftCopy: (id: string, jenis: "perubahan" | "pergeseran", nama: string) => call<string>("rkas_draft_copy", { id, jenis, nama }),
 	rkasDraftDetail: (id: string) => call<DraftDetail>("rkas_draft_detail", { id }),
 	rkasDraftItemSave: (draftId: string, item: DraftItem) => call<string>("rkas_draft_item_save", { draftId, item }),
@@ -437,6 +455,9 @@ export const api = {
 		fund?: number | null,
 		onlyUnspent?: boolean | null
 	) => call<string>("siplah_export_match_xlsx", { year, tokoId, sourceMode, month: month ?? null, fund: fund ?? null, onlyUnspent: onlyUnspent ?? null, draftId: null, path }),
+
+	/** Tabel umum dari frontend ke .xlsx (jenis kolom: "teks" | "uang" | "angka"). */
+	exportTabelXlsx: (path: string, tabel: TabelXlsx) => call<string>("export_tabel_xlsx", { path, tabel }),
 
 	// Export & backup
 	exportKertasKerjaXlsx: (year: number, fund: number | null, search: string, start: number, end: number, judul: string, triwulan: boolean, lembar: boolean, path: string) =>
