@@ -91,6 +91,17 @@
 						<p v-if="row.original.item.tertunda" class="text-xs text-warning tabular mt-0.5">
 							tertunda {{ angka(row.original.item.tertunda) }}
 						</p>
+						<!-- Harga berbeda dari rencana: dihitung dari volume BKU, jadi bukan "baru sebagian". -->
+						<UBadge
+							v-if="row.original.item.selisihHarga"
+							:color="row.original.item.selisihHarga < 0 ? 'info' : 'warning'"
+							variant="outline"
+							size="sm"
+							class="mt-1"
+							:title="`Rencana ${rupiah(row.original.item.hargaSatuan)}/${row.original.item.satuan ?? 'satuan'}, realisasi rata-rata ${rupiah(row.original.item.hargaRealisasi ?? 0)}`"
+						>
+							{{ row.original.item.selisihHarga < 0 ? "Hemat" : "Harga lebih tinggi" }} {{ angka(Math.abs(row.original.item.selisihHarga)) }}
+						</UBadge>
 					</template>
 					<span v-else-if="row.original.luar" class="text-xs tabular">{{ tanggalId(row.original.luar.tanggal) }}</span>
 				</template>

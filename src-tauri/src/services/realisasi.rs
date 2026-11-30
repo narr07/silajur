@@ -33,7 +33,14 @@ pub struct RealisasiItem {
 	/// lunas | sebagian | belum | melampaui | belum_jatuh_tempo
 	pub status: String,
 	/// Rencana yang sudah jatuh tempo (s.d. bulan acuan) tapi belum dibelanjakan.
+	/// Bila volume BKU lengkap, dihitung dari volume yang belum dibeli (bukan selisih harga).
 	pub tertunda: i64,
+	/// Jumlah volume yang sudah dibelanjakan menurut BKU (0 bila BKU tidak mencatat volume).
+	pub volume_realisasi: f64,
+	/// Harga satuan rata-rata hasil belanja; None bila ada transaksi tanpa volume.
+	pub harga_realisasi: Option<i64>,
+	/// Realisasi dikurangi harga rencana x volume yang dibeli: negatif = lebih hemat, positif = lebih mahal.
+	pub selisih_harga: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -86,12 +93,22 @@ pub struct RealisasiInput<'a> {
 pub fn build_realisasi(year: i32, upto: u32, fund: Option<i64>, input: &RealisasiInput<'_>) -> Realisasi {
 	let upto = upto.clamp(1, 12);
 	let mut spent: HashMap<&str, [i64; 12]> = HashMap::new();
+	// Volume BKU per item per bulan; `false` bila ada transaksi item itu yang tidak mencatat volume.
+	let mut spent_vol: HashMap<&str, ([f64; 12], bool)> = HashMap::new();
 	let mut luar_rkas = Vec::new();
 	let known: std::collections::HashSet<&str> = input.items.iter().map(|i| i.id_rapbs.as_str()).collect();
 
 	for r in input.rows.iter().filter(|r| matches!(r.id_ref_bku, 4 | 15 | 24 | 35) && fund.is_none_or(|f| f == r.fund_id)) {
 		match r.id_rapbs.as_deref().filter(|id| known.contains(id)) {
-			Some(id) => spent.entry(id).or_insert([0; 12])[month_of(&r.tanggal) - 1] += r.saldo,
+			Some(id) => {
+				let m = month_of(&r.tanggal) - 1;
+				spent.entry(id).or_insert([0; 12])[m] += r.saldo;
+				let v = spent_vol.entry(id).or_insert(([0.0; 12], true));
+				match r.volume.filter(|v| *v > 0.0) {
+					Some(vol) => v.0[m] += vol,
+					None => v.1 = false,
+				}
+			}
 			None => luar_rkas.push(OutsideItem {
 				id: r.id.clone(),
 				tanggal: r.tanggal.clone(),
@@ -113,9 +130,18 @@ pub fn build_realisasi(year: i32, upto: u32, fund: Option<i64>, input: &Realisas
 			rencana_bulan[m] += it.bulan[m];
 			realisasi_bulan[m] += realisasi[m];
 		}
+		// Volume dipakai bila setiap transaksi BKU item ini mencatat volume dan rencananya punya volume per bulan.
+		let (vol_bulan, vol_lengkap) = spent_vol.get(it.id_rapbs.as_str()).copied().unwrap_or(([0.0; 12], true));
+		let volume_realisasi: f64 = vol_bulan.iter().sum();
+		let rencana_vol_ada = it.volume_bulan.iter().sum::<f64>() > 0.0;
+		let pakai_volume = vol_lengkap && rencana_vol_ada && volume_realisasi > 0.0;
+		let harga_realisasi = pakai_volume.then(|| (total_realisasi as f64 / volume_realisasi).round() as i64);
+		let selisih_harga =
+			if pakai_volume { total_realisasi - (it.harga_satuan as f64 * volume_realisasi).round() as i64 } else { 0 };
+		let volume_tercapai = pakai_volume && volume_realisasi + 1e-6 >= it.volume;
 		let status = if total_realisasi > it.jumlah {
 			"melampaui"
-		} else if it.jumlah > 0 && total_realisasi == it.jumlah {
+		} else if (it.jumlah > 0 && total_realisasi == it.jumlah) || volume_tercapai {
 			"lunas"
 		} else if total_realisasi > 0 {
 			"sebagian"
@@ -144,7 +170,16 @@ pub fn build_realisasi(year: i32, upto: u32, fund: Option<i64>, input: &Realisas
 			sisa: it.jumlah - total_realisasi,
 			persen: persen(total_realisasi, it.jumlah),
 			status: status.into(),
-			tertunda: (rencana_sd - realisasi_sd).max(0),
+			tertunda: if pakai_volume || (vol_lengkap && rencana_vol_ada && total_realisasi == 0) {
+				let rencana_vol_sd: f64 = it.volume_bulan[..upto as usize].iter().sum();
+				let realisasi_vol_sd: f64 = vol_bulan[..upto as usize].iter().sum();
+				((rencana_vol_sd - realisasi_vol_sd).max(0.0) * it.harga_satuan as f64).round() as i64
+			} else {
+				(rencana_sd - realisasi_sd).max(0)
+			},
+			volume_realisasi,
+			harga_realisasi,
+			selisih_harga,
 		});
 	}
 
@@ -188,6 +223,70 @@ mod tests {
 			bulan,
 			volume_bulan: [0.0; 12],
 		}
+	}
+
+	/// Listrik per 3 bulan: rencana 4 kali x 104.500 (Mar, Jun, Sep, Des).
+	fn listrik() -> RkasItem {
+		let mut bulan = [0; 12];
+		let mut volume_bulan = [0.0; 12];
+		for m in [2, 5, 8, 11] {
+			bulan[m] = 104_500;
+			volume_bulan[m] = 1.0;
+		}
+		RkasItem { volume: 4.0, harga_satuan: 104_500, jumlah: 418_000, bulan, volume_bulan, ..item("listrik", 418_000, [0; 12]) }
+	}
+
+	fn bayar(id: &str, tanggal: &str, saldo: i64, volume: Option<f64>) -> KasRow {
+		KasRow { volume, ..spend(id, Some("listrik"), tanggal, saldo) }
+	}
+
+	#[test]
+	fn harga_berbeda_dibaca_dari_volume() {
+		let items = vec![listrik()];
+		// Maret dibayar Rp100.000 untuk 1 kali: lebih murah, tidak tertunda.
+		let rows = vec![bayar("k1", "2026-03-20", 100_000, Some(1.0))];
+		let input = RealisasiInput { items: &items, rows: &rows, kode_names: &HashMap::new(), rekening_names: &HashMap::new() };
+		let r = build_realisasi(2026, 3, None, &input);
+		let i = &r.items[0];
+		assert_eq!(i.status, "sebagian");
+		assert_eq!(i.tertunda, 0);
+		assert_eq!(i.harga_realisasi, Some(100_000));
+		assert_eq!(i.selisih_harga, -4_500);
+
+		// Keempat tagihan dibayar dengan harga beda: lunas walau nominal di bawah pagu.
+		let rows = vec![
+			bayar("k1", "2026-03-20", 100_000, Some(1.0)),
+			bayar("k2", "2026-06-20", 104_500, Some(1.0)),
+			bayar("k3", "2026-09-20", 98_000, Some(1.0)),
+			bayar("k4", "2026-12-20", 110_000, Some(1.0)),
+		];
+		let input = RealisasiInput { items: &items, rows: &rows, kode_names: &HashMap::new(), rekening_names: &HashMap::new() };
+		let i = &build_realisasi(2026, 12, None, &input).items[0];
+		assert_eq!(i.status, "lunas");
+		assert_eq!(i.tertunda, 0);
+		assert_eq!(i.selisih_harga, 412_500 - 418_000);
+		assert_eq!(i.sisa, 5_500);
+	}
+
+	#[test]
+	fn tanpa_volume_kembali_ke_nominal() {
+		let items = vec![listrik()];
+		let rows = vec![bayar("k1", "2026-03-20", 100_000, None)];
+		let input = RealisasiInput { items: &items, rows: &rows, kode_names: &HashMap::new(), rekening_names: &HashMap::new() };
+		let i = &build_realisasi(2026, 3, None, &input).items[0];
+		assert_eq!(i.status, "sebagian");
+		assert_eq!(i.tertunda, 4_500);
+		assert_eq!(i.harga_realisasi, None);
+		assert_eq!(i.selisih_harga, 0);
+	}
+
+	#[test]
+	fn belum_dibelanjakan_dengan_volume_tetap_tertunda() {
+		let items = vec![listrik()];
+		let input = RealisasiInput { items: &items, rows: &[], kode_names: &HashMap::new(), rekening_names: &HashMap::new() };
+		let i = &build_realisasi(2026, 6, None, &input).items[0];
+		assert_eq!(i.status, "belum");
+		assert_eq!(i.tertunda, 209_000);
 	}
 
 	fn spend(id: &str, rapbs: Option<&str>, tanggal: &str, saldo: i64) -> KasRow {

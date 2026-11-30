@@ -240,7 +240,14 @@ export interface RealisasiItem {
 	sisa: number
 	persen: number
 	status: RealisasiStatus
+	/** Rencana jatuh tempo yang belum dibelanjakan; dari volume bila BKU mencatat volume. */
 	tertunda: number
+	/** Volume yang sudah dibelanjakan menurut BKU. */
+	volumeRealisasi: number
+	/** Harga satuan rata-rata hasil belanja; null bila ada transaksi BKU tanpa volume. */
+	hargaRealisasi: number | null
+	/** Realisasi - harga rencana x volume dibeli: negatif = hemat, positif = lebih mahal. */
+	selisihHarga: number
 }
 
 export interface OutsideItem {
