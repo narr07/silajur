@@ -9,6 +9,32 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.7.0",
+		tanggal: "2026-12-11",
+		judul: "Impor RKAS dari Excel, susun bertahap, dan pagu per tahap",
+		ringkasan: "Kertas kerja RKAS yang disusun di Excel (seperti template RKAS SD kecamatan) bisa langsung dijadikan draft RKAS, lengkap dengan volume per bulan dan kode kegiatan/rekening yang dicocokkan otomatis. Draft bisa disusun bertahap seperti di Excel (modal, rutin bulanan, lomba PMBK, lainnya) lalu diseimbangkan Tahap I/II terhadap pagu ARKAS.",
+		perubahan: [
+			{ jenis: "baru", teks: "Penganggaran RKAS > Impor Excel: lembar kertas kerja RKAS dibaca otomatis (judul kegiatan, baris \"Belanja ...\" sebagai rekening, item, harga, dan volume per bulan); kolom bulan berisi volume atau rupiah sama-sama dikenali, file Excel tidak diubah" },
+			{ jenis: "baru", teks: "Pratinjau impor: kode kegiatan dicocokkan dari kode yang tertulis di Excel, nama judul kegiatan (atau judul induknya), dan referensi nasional/kabupaten/ARKAS; kode rekening dari nama baris \"Belanja ...\"; yang belum cocok dipilih sekali per kelompok" },
+			{ jenis: "baru", teks: "Item bervolume 0 (daftar cadangan) bisa dilewati, item tanpa harga tidak ikut, dan selisih volume per bulan dengan kolom Volume ditandai per item" },
+			{ jenis: "baru", teks: "Draft RKAS: kartu Pagu mengikuti pagu anggaran di ARKAS (sama dengan Dashboard); bila ARKAS belum punya anggaran tahun itu, pagu bisa diisi sendiri dan dikembalikan ke pagu ARKAS kapan saja" },
+			{ jenis: "baru", teks: "Draft RKAS: belanja Tahap I (Januari-Juni) dan Tahap II (Juli-Desember) dibandingkan dengan 50% pagu, lengkap dengan sisa atau kelebihannya; peringatan muncul untuk BOSP Reguler yang belum seimbang" },
+			{ jenis: "baru", teks: "Tombol Tambah penyeimbang membuka item baru berisi sisa tahap (1 paket di bulan terakhir tahap), menggantikan baris \"Balancing angka semester\" di Excel" },
+			{ jenis: "baru", teks: "Draft RKAS: data siswa per kelas (kelas 1-6) dan volume item dari jumlah siswa, mis. sampul rapor = siswa kelas 1, buku Romadhon = kelas 3-6, fotokopi ulangan = seluruh siswa × 20; bila data siswa diubah, volume item berumus dihitung ulang dengan pola bulan yang sama" },
+			{ jenis: "baru", teks: "Impor Excel: jumlah siswa dari baris \"Kelas 1\"-\"Kelas 6\" dan rumus volume seperti =DATA!C23 atau =DATA!D28*10*2 ikut dibaca menjadi rumus jumlah siswa" },
+			{ jenis: "baru", teks: "Aturan Anggaran: tab Lomba berisi cabang lomba PMBK per kelompok (FLSSN, MIPA, PAI, FTBI, OLTRAD, O2SN) dengan peserta dan biaya kegiatan, serta iuran lomba per siswa; diimpor dari lembar PMBK Excel kecamatan atau ditambah, diubah, dan dihapus sendiri" },
+			{ jenis: "baru", teks: "Draft RKAS: tab Susun bertahap dengan langkah Belanja modal, Rutin bulanan, Lomba PMBK, Kegiatan lainnya, dan Seimbangkan; tiap langkah menampilkan belanja Tahap I dan Tahap II" },
+			{ jenis: "baru", teks: "Rutin bulanan: listrik, internet, air, telepon, koran/majalah, honor guru/tenaga administrasi/penunjang, dan konsumsi KKG ditambahkan sekali isi (harga, jumlah orang/peserta, bulan) dengan kode kegiatan nasional dan rekening ARKAS terpilih otomatis" },
+			{ jenis: "baru", teks: "Lomba PMBK: pilih cabang yang diikuti dan jumlah pesertanya; biaya kegiatan (1 paket), transport peserta, dan transport pendamping per kelompok dibuat seperti kertas kerja kecamatan, dibandingkan dengan target iuran siswa × tarif" },
+			{ jenis: "baru", teks: "Seimbangkan: usulan tambah (atau kurangi) volume item yang harganya kelipatan pas dari selisih tahap, produk toko SIPLah terdaftar yang harganya kelipatan sisa (mis. sisa Rp100.000, harga Rp10.000 → 10 buah), fotokopi (sisa ÷ harga per lembar, dengan saran harga per lembar yang pas), atau 1 paket penyeimbang" },
+			{ jenis: "baru", teks: "Cetak dokumen kelengkapan RKAS seperti template kecamatan, dari draft RKAS maupun Kertas Kerja ARKAS: Lembar Pengesahan (komite, kepala sekolah, bendahara, dan pengesah dinas), Rekapitulasi RKAS per semester (belanja pegawai, barang dan jasa, modal peralatan dan mesin/aset tetap lainnya/gedung), dan Formulir BOS K-1; isian pengesah, tanggal, dan kode rekening daerah diingat untuk cetak berikutnya" },
+			{ jenis: "baru", teks: "Layar pembuka saat aplikasi dibuka: menghubungkan ARKAS, memuat data sekolah, dan menyiapkan katalog standar harga dengan progres sampai 100%, supaya setelahnya semua halaman langsung cepat" },
+			{ jenis: "ubah", teks: "Cari Barang & Kode jauh lebih cepat: katalog standar harga ARKAS (±80 ribu barang) dibaca sekali lalu dicari di memori, dari ±0,4 detik menjadi beberapa milidetik per pencarian; kata kunci berisi % atau _ kini dicari apa adanya" },
+			{ jenis: "ubah", teks: "Form item draft: kode rekening dipilih dari referensi rekening ARKAS (bisa dicari dari nama), tetap bisa diketik sendiri" },
+			{ jenis: "perbaikan", teks: "Realisasi: item yang volumenya sudah terbeli tercatat Lunas walau harganya berbeda; tertunda dihitung dari volume yang belum dibeli, dengan badge Hemat/Harga lebih tinggi" }
+		]
+	},
+	{
 		versi: "0.6.0",
 		tanggal: "2026-11-30",
 		judul: "Aturan anggaran, pemetaan RKAS, dan perbandingan semua toko",
