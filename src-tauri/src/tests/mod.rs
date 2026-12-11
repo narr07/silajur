@@ -736,3 +736,44 @@ fn real_siplah_platforms() {
 		assert!(h.produk.iter().all(|p| p.harga > 0 && !p.nama.is_empty() && p.url.is_some()), "{link}: produk tidak lengkap");
 	}
 }
+
+/// Ukur kecepatan Cari Barang & Kode di ARKAS asli (hanya baca).
+/// `cargo test real_arkas_ukur_cari_barang -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn real_arkas_ukur_cari_barang() {
+	let key = crate::secret::load_key().unwrap().expect("kunci belum tersimpan");
+	let path = crate::repo::arkas::default_path().unwrap();
+	let before = checksum(&path);
+	{
+		let db = ArkasDb::open(&path, &key).unwrap();
+		let n: i64 = db.conn().query_row("SELECT COUNT(*) FROM ref_acuan_barang", [], |r| r.get(0)).unwrap();
+		let aktif: i64 = db.conn().query_row("SELECT COUNT(*) FROM ref_acuan_barang WHERE expired_date IS NULL", [], |r| r.get(0)).unwrap();
+		println!("ref_acuan_barang: {n} baris, {aktif} aktif");
+		let t = std::time::Instant::now();
+		let rek = crate::repo::arkas::rkas::rekening_names(&db, 2027).unwrap();
+		println!("rekening_names: {} kode, {:?}", rek.len(), t.elapsed());
+		let ukur = |nama: &str, f: &dyn Fn() -> usize| {
+			let t = std::time::Instant::now();
+			let n = f();
+			println!("{nama:>18}: {n:>6} baris, {:?}", t.elapsed());
+		};
+		use crate::repo::arkas::{bku, queries, rkas as r};
+		let y = std::env::var("UKUR_TAHUN").ok().and_then(|v| v.parse().ok()).unwrap_or(2026);
+		println!("tahun {y}");
+		ukur("school_info", &|| usize::from(queries::school_info(&db, Some(y)).is_ok()));
+		ukur("fund_sources", &|| queries::fund_sources(&db, y).unwrap().len());
+		ukur("anggaran_list", &|| r::anggaran_list(&db, y).unwrap().len());
+		ukur("rkas_items", &|| r::rkas_items(&db, y).unwrap().len());
+		ukur("kode_names", &|| r::kode_names(&db, y).unwrap().len());
+		ukur("kas_rows", &|| bku::kas_rows(&db, y).unwrap().len());
+		ukur("month_balances", &|| bku::month_balances(&db, y).unwrap().len());
+		ukur("nota_infos", &|| bku::nota_infos(&db, y).unwrap().len());
+		for kw in ["sp", "spi", "spidol", "kertas", "5.1.02", "5.1.02.01.01.0024", "zzzz"] {
+			let t = std::time::Instant::now();
+			let hasil = crate::repo::arkas::rkas::standar_harga_search(&db, 2027, kw, 200).unwrap();
+			println!("cari {kw:>18}: {:>3} hasil, {:?}", hasil.len(), t.elapsed());
+		}
+	}
+	assert_eq!(checksum(&path), before, "file ARKAS berubah");
+}

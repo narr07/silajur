@@ -4025,6 +4025,7 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "keyring",
+ "memchr",
  "pdf-extract",
  "reqwest",
  "rusqlite",

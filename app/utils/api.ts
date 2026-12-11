@@ -206,6 +206,13 @@ export interface SiplahProduk {
 	url: string | null
 }
 
+/** Produk yang harganya pas berkali-kali dengan sisa pagu: volume × harga = sisa. */
+export interface ProdukKelipatan {
+	produk: SiplahProduk
+	toko: string
+	volume: number
+}
+
 export interface SiplahMatchCandidate {
 	produk: SiplahProduk
 	score: number
@@ -409,6 +416,8 @@ export const api = {
 	kertasKerja: (year: number, fund: number | null) => call<KertasKerja>("kertas_kerja", { year, fund }),
 	realisasi: (year: number, upto: number | null, fund: number | null) => call<Realisasi>("realisasi", { year, upto, fund }),
 	standarHargaSearch: (year: number, keyword: string) => call<StandarHarga[]>("standar_harga_search", { year, keyword }),
+	/** Muat katalog standar harga ke memori supaya pencarian pertama tidak menunggu. */
+	standarHargaSiapkan: () => call<number>("standar_harga_siapkan"),
 	dashboard: (year: number, fund: number | null) => call<Dashboard>("dashboard", { year, fund }),
 	rkasDraftList: (year: number) => call<Draft[]>("rkas_draft_list", { year }),
 	/** `sumberTahun`: tahun RKAS ARKAS yang disalin (bawaan = `year`), mis. RKAS 2026 sebagai dasar draft 2027. */
@@ -427,6 +436,13 @@ export const api = {
 	rkasDraftRename: (id: string, nama: string) => call<void>("rkas_draft_rename", { id, nama }),
 	rkasDraftDelete: (id: string) => call<void>("rkas_draft_delete", { id }),
 	rkasDraftExportXlsx: (id: string, path: string) => call<string>("rkas_draft_export_xlsx", { id, path }),
+	/** Baca kertas kerja RKAS dari Excel (file tidak diubah); `year` untuk referensi kode ARKAS. */
+	rkasDraftBacaExcel: (path: string, year: number) => call<ImporRkasExcel>("rkas_draft_baca_excel", { path, year }),
+	/** `pagu` null = kembali memakai pagu anggaran ARKAS. */
+	rkasDraftSetPagu: (id: string, pagu: number | null) => call<void>("rkas_draft_set_pagu", { id, pagu }),
+	rkasDraftFromItems: (year: number, fund: number, nama: string, items: DraftItem[], siswa: number[] | null) => call<string>("rkas_draft_from_items", { year, fund, nama, items, siswa }),
+	/** Simpan jumlah siswa kelas 1..6; volume item berumus dihitung ulang. Kembali: item yang berubah. */
+	rkasDraftSetSiswa: (id: string, siswa: number[] | null) => call<number>("rkas_draft_set_siswa", { id, siswa }),
 
 	// SIPLah
 	siplahInspectUrl: (url: string) => call<SiplahToko>("siplah_inspect_url", { url }),
@@ -435,6 +451,8 @@ export const api = {
 	siplahTokoDelete: (id: number) => call<void>("siplah_toko_delete", { id }),
 	siplahProdukList: (tokoId: number, keyword?: string) =>
 		call<SiplahProduk[]>("siplah_produk_list", { tokoId, keyword: keyword ?? null }),
+	siplahProdukKelipatan: (sisa: number, keyword?: string | null, volumeMaks?: number | null) =>
+		call<ProdukKelipatan[]>("siplah_produk_kelipatan", { sisa, keyword: keyword ?? null, volumeMaks: volumeMaks ?? null }),
 	siplahSyncProducts: (tokoId: number) => call<SiplahSyncResult>("siplah_sync_products", { tokoId }),
 	siplahSyncCancel: () => call<void>("siplah_sync_cancel"),
 	siplahMatchPrices: (

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::AppDb;
 use crate::error::{AppError, AppResult};
+use crate::services::rumus_volume::{sebar_volume, validate_siswa, RumusVolume};
 
 pub const MIGRATION: &str = "CREATE TABLE rkas_draft (
 		id TEXT PRIMARY KEY,
@@ -30,6 +31,13 @@ pub const MIGRATION: &str = "CREATE TABLE rkas_draft (
 	);
 	CREATE INDEX idx_rkas_draft_item_draft ON rkas_draft_item (draft_id);";
 
+/// Pagu manual per draft; NULL = ikut pagu anggaran di ARKAS.
+pub const MIGRATION_PAGU: &str = "ALTER TABLE rkas_draft ADD COLUMN pagu_manual INTEGER;";
+
+/// Jumlah siswa per kelas (JSON [k1..k6]) dan rumus volume item (JSON RumusVolume).
+pub const MIGRATION_SISWA: &str = "ALTER TABLE rkas_draft ADD COLUMN siswa TEXT;
+	ALTER TABLE rkas_draft_item ADD COLUMN rumus_volume TEXT;";
+
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
@@ -42,6 +50,10 @@ pub struct Draft {
 	pub total: i64,
 	pub item_count: i64,
 	pub updated_at: String,
+	/// Pagu yang diisi sendiri; None = pakai pagu anggaran ARKAS.
+	pub pagu_manual: Option<i64>,
+	/// Jumlah siswa kelas 1..6 untuk rumus volume; None = belum diisi.
+	pub siswa: Option<Vec<u32>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,6 +71,9 @@ pub struct DraftItem {
 	pub volume_bulan: [f64; 12],
 	#[serde(default)]
 	pub sumber_id_rapbs: Option<String>,
+	/// Volume dihitung dari jumlah siswa; None = volume diisi tangan.
+	#[serde(default)]
+	pub rumus_volume: Option<RumusVolume>,
 }
 
 impl DraftItem {
@@ -80,12 +95,26 @@ impl DraftItem {
 		if self.volume_bulan.iter().any(|v| *v < 0.0 || !v.is_finite()) {
 			return Err(AppError::InvalidInput("volume tidak boleh negatif".into()));
 		}
+		if let Some(r) = &self.rumus_volume {
+			r.validate()?;
+		}
 		Ok(())
+	}
+
+	/// Terapkan rumus volume (bila ada dan data siswa tersedia), pola bulan dipertahankan.
+	pub fn terapkan_rumus(&mut self, siswa: Option<&[u32]>) {
+		if let (Some(r), Some(s)) = (&self.rumus_volume, siswa) {
+			self.volume_bulan = sebar_volume(&self.volume_bulan, r.hitung(s));
+		}
 	}
 }
 
+fn rumus_json(r: &Option<RumusVolume>) -> Option<String> {
+	r.as_ref().and_then(|r| serde_json::to_string(r).ok())
+}
+
 fn total_sql() -> &'static str {
-	"SELECT d.id, d.tahun, d.sumber_dana, d.nama, d.jenis, d.dari, d.updated_at,
+	"SELECT d.id, d.tahun, d.sumber_dana, d.nama, d.jenis, d.dari, d.updated_at, d.pagu_manual, d.siswa,
 	        (SELECT count(*) FROM rkas_draft_item i WHERE i.draft_id = d.id),
 	        (SELECT group_concat(i.harga_satuan || '|' || i.volume_bulan, ';') FROM rkas_draft_item i WHERE i.draft_id = d.id)
 	 FROM rkas_draft d"
@@ -113,8 +142,10 @@ fn map_draft(r: &rusqlite::Row<'_>) -> rusqlite::Result<Draft> {
 		jenis: r.get(4)?,
 		dari: r.get(5)?,
 		updated_at: r.get(6)?,
-		item_count: r.get(7)?,
-		total: parse_total(r.get(8)?),
+		pagu_manual: r.get(7)?,
+		siswa: r.get::<_, Option<String>>(8)?.and_then(|s| serde_json::from_str(&s).ok()),
+		item_count: r.get(9)?,
+		total: parse_total(r.get(10)?),
 	})
 }
 
@@ -131,7 +162,7 @@ impl AppDb {
 
 	pub fn draft_items(&self, draft_id: &str) -> AppResult<Vec<DraftItem>> {
 		let mut stmt = self.conn.prepare(
-			"SELECT id, urutan, kode_kegiatan, kode_rekening, uraian, satuan, harga_satuan, volume_bulan, sumber_id_rapbs
+			"SELECT id, urutan, kode_kegiatan, kode_rekening, uraian, satuan, harga_satuan, volume_bulan, sumber_id_rapbs, rumus_volume
 			 FROM rkas_draft_item WHERE draft_id = ?1 ORDER BY kode_kegiatan, kode_rekening, urutan, id",
 		)?;
 		let rows = stmt
@@ -147,6 +178,7 @@ impl AppDb {
 					harga_satuan: r.get(6)?,
 					volume_bulan: serde_json::from_str(&vol).unwrap_or([0.0; 12]),
 					sumber_id_rapbs: r.get(8)?,
+					rumus_volume: r.get::<_, Option<String>>(9)?.and_then(|s| serde_json::from_str(&s).ok()),
 				})
 			})?
 			.collect::<Result<Vec<_>, _>>()?;
@@ -166,8 +198,8 @@ impl AppDb {
 		)?;
 		for (i, it) in items.iter().enumerate() {
 			tx.execute(
-				"INSERT INTO rkas_draft_item (id, draft_id, urutan, kode_kegiatan, kode_rekening, uraian, satuan, harga_satuan, volume_bulan, sumber_id_rapbs)
-				 VALUES (lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+				"INSERT INTO rkas_draft_item (id, draft_id, urutan, kode_kegiatan, kode_rekening, uraian, satuan, harga_satuan, volume_bulan, sumber_id_rapbs, rumus_volume)
+				 VALUES (lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
 				params![
 					id,
 					i as i64,
@@ -177,7 +209,8 @@ impl AppDb {
 					it.satuan,
 					it.harga_satuan,
 					serde_json::to_string(&it.volume_bulan).unwrap_or_else(|_| "[]".into()),
-					it.sumber_id_rapbs
+					it.sumber_id_rapbs,
+					rumus_json(&it.rumus_volume)
 				],
 			)?;
 		}
@@ -187,19 +220,23 @@ impl AppDb {
 
 	pub fn draft_item_save(&self, draft_id: &str, item: &DraftItem) -> AppResult<String> {
 		item.validate()?;
+		let mut item = item.clone();
+		let siswa = self.draft_get(draft_id)?.and_then(|d| d.siswa);
+		item.terapkan_rumus(siswa.as_deref());
 		let vol = serde_json::to_string(&item.volume_bulan).unwrap_or_else(|_| "[]".into());
+		let rumus = rumus_json(&item.rumus_volume);
 		let id = if item.id.is_empty() {
 			self.conn.query_row(
-				"INSERT INTO rkas_draft_item (id, draft_id, urutan, kode_kegiatan, kode_rekening, uraian, satuan, harga_satuan, volume_bulan)
-				 VALUES (lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id",
-				params![draft_id, item.urutan, item.kode_kegiatan, item.kode_rekening, item.uraian.trim(), item.satuan, item.harga_satuan, vol],
+				"INSERT INTO rkas_draft_item (id, draft_id, urutan, kode_kegiatan, kode_rekening, uraian, satuan, harga_satuan, volume_bulan, rumus_volume)
+				 VALUES (lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id",
+				params![draft_id, item.urutan, item.kode_kegiatan, item.kode_rekening, item.uraian.trim(), item.satuan, item.harga_satuan, vol, rumus],
 				|r| r.get(0),
 			)?
 		} else {
 			let n = self.conn.execute(
-				"UPDATE rkas_draft_item SET kode_kegiatan = ?3, kode_rekening = ?4, uraian = ?5, satuan = ?6, harga_satuan = ?7, volume_bulan = ?8
+				"UPDATE rkas_draft_item SET kode_kegiatan = ?3, kode_rekening = ?4, uraian = ?5, satuan = ?6, harga_satuan = ?7, volume_bulan = ?8, rumus_volume = ?9
 				 WHERE id = ?1 AND draft_id = ?2",
-				params![item.id, draft_id, item.kode_kegiatan, item.kode_rekening, item.uraian.trim(), item.satuan, item.harga_satuan, vol],
+				params![item.id, draft_id, item.kode_kegiatan, item.kode_rekening, item.uraian.trim(), item.satuan, item.harga_satuan, vol, rumus],
 			)?;
 			if n == 0 {
 				return Err(AppError::InvalidInput("item tidak ditemukan".into()));
@@ -217,6 +254,59 @@ impl AppDb {
 
 	pub fn draft_rename(&self, id: &str, nama: &str) -> AppResult<()> {
 		self.conn.execute("UPDATE rkas_draft SET nama = ?2, updated_at = datetime('now') WHERE id = ?1", params![id, nama])?;
+		Ok(())
+	}
+
+	/// Simpan jumlah siswa per kelas lalu hitung ulang volume semua item berumus.
+	/// Kembali: banyak item yang volumenya berubah.
+	pub fn draft_set_siswa(&mut self, id: &str, siswa: Option<&[u32]>) -> AppResult<usize> {
+		if let Some(s) = siswa {
+			validate_siswa(s)?;
+		}
+		let items = self.draft_items(id)?;
+		let tx = self.conn.transaction()?;
+		let n = tx.execute(
+			"UPDATE rkas_draft SET siswa = ?2, updated_at = datetime('now') WHERE id = ?1",
+			params![id, siswa.map(|s| serde_json::to_string(s).unwrap_or_default())],
+		)?;
+		if n == 0 {
+			return Err(AppError::InvalidInput("draft tidak ditemukan".into()));
+		}
+		let mut berubah = 0;
+		for mut it in items.into_iter().filter(|i| i.rumus_volume.is_some()) {
+			let lama = it.volume_bulan;
+			it.terapkan_rumus(siswa);
+			if it.volume_bulan != lama {
+				tx.execute(
+					"UPDATE rkas_draft_item SET volume_bulan = ?2 WHERE id = ?1",
+					params![it.id, serde_json::to_string(&it.volume_bulan).unwrap_or_else(|_| "[]".into())],
+				)?;
+				berubah += 1;
+			}
+		}
+		tx.commit()?;
+		Ok(berubah)
+	}
+
+	/// Salin pagu manual dan data siswa dari draft lain (untuk versi Perubahan/Pergeseran).
+	pub fn draft_salin_data(&self, dari: &str, ke: &str) -> AppResult<()> {
+		self.conn.execute(
+			"UPDATE rkas_draft SET pagu_manual = (SELECT pagu_manual FROM rkas_draft WHERE id = ?1),
+			        siswa = (SELECT siswa FROM rkas_draft WHERE id = ?1) WHERE id = ?2",
+			params![dari, ke],
+		)?;
+		Ok(())
+	}
+
+	/// Isi/hapus pagu manual draft (None = kembali ke pagu ARKAS).
+	pub fn draft_set_pagu(&self, id: &str, pagu: Option<i64>) -> AppResult<()> {
+		if pagu.is_some_and(|p| p <= 0) {
+			return Err(AppError::InvalidInput("pagu harus lebih dari 0".into()));
+		}
+		let n = self.conn.execute("UPDATE rkas_draft SET pagu_manual = ?2, updated_at = datetime('now') WHERE id = ?1", params![id, pagu])?;
+		if n == 0 {
+			return Err(AppError::InvalidInput("draft tidak ditemukan".into()));
+		}
 		Ok(())
 	}
 
@@ -247,7 +337,37 @@ mod tests {
 			harga_satuan: harga,
 			volume_bulan: v,
 			sumber_id_rapbs: None,
+			rumus_volume: None,
 		}
+	}
+
+	#[test]
+	fn volume_dari_siswa() {
+		let mut db = AppDb::open_in_memory().unwrap();
+		let mut sampul = item("Sampul rapor", 50_000, 15.0);
+		sampul.rumus_volume = Some(RumusVolume { kelas: vec![1], faktor: 1.0 });
+		let d = db.draft_create(2027, 1, "RKAS 2027", "awal", None, &[sampul, item("Kertas", 50_000, 10.0)]).unwrap();
+		assert_eq!(db.draft_get(&d).unwrap().unwrap().total, 1_250_000, "tanpa data siswa volume tetap");
+
+		// Kelas 1 berisi 18 siswa: hanya item berumus yang berubah.
+		assert_eq!(db.draft_set_siswa(&d, Some(&[18, 23, 25, 17, 33, 31])).unwrap(), 1);
+		let items = db.draft_items(&d).unwrap();
+		let s = items.iter().find(|i| i.uraian == "Sampul rapor").unwrap();
+		assert_eq!(s.volume_bulan[0], 18.0);
+		assert_eq!(db.draft_get(&d).unwrap().unwrap().siswa, Some(vec![18, 23, 25, 17, 33, 31]));
+
+		// Item baru berumus langsung dihitung saat disimpan.
+		let mut foto = item("Cetak foto kelas VI", 15_000, 1.0);
+		foto.volume_bulan = [0.0; 12];
+		foto.volume_bulan[3] = 1.0;
+		foto.rumus_volume = Some(RumusVolume { kelas: vec![6], faktor: 1.0 });
+		let id = db.draft_item_save(&d, &foto).unwrap();
+		let tersimpan = db.draft_items(&d).unwrap().into_iter().find(|i| i.id == id).unwrap();
+		assert_eq!(tersimpan.volume_bulan[3], 31.0);
+		assert!(tersimpan.rumus_volume.is_some());
+
+		assert!(db.draft_set_siswa(&d, Some(&[1, 2])).is_err());
+		assert!(db.draft_set_siswa("tidak-ada", Some(&[1, 2, 3, 4, 5, 6])).is_err());
 	}
 
 	#[test]
@@ -269,6 +389,14 @@ mod tests {
 		db.draft_delete(&geser).unwrap();
 		db.draft_delete(&awal).unwrap();
 		assert!(db.drafts(2026).unwrap().is_empty());
+
+		let d = db.draft_create(2027, 1, "RKAS 2027", "awal", None, &[]).unwrap();
+		assert_eq!(db.draft_get(&d).unwrap().unwrap().pagu_manual, None);
+		db.draft_set_pagu(&d, Some(100_280_000)).unwrap();
+		assert_eq!(db.draft_get(&d).unwrap().unwrap().pagu_manual, Some(100_280_000));
+		assert!(db.draft_set_pagu(&d, Some(0)).is_err());
+		db.draft_set_pagu(&d, None).unwrap();
+		assert_eq!(db.draft_get(&d).unwrap().unwrap().pagu_manual, None);
 		assert!(db.draft_item_save("x", &item("", 1, 1.0)).is_err());
 	}
 }

@@ -49,6 +49,24 @@ export default defineNuxtConfig({
 			scan: true,
 			// Ikon menu ditulis di file .ts (app/utils/menu.ts), pastikan ikut dibundel
 			icons: [
+				// Layar pembuka (components/Layout/MuatAwal.vue)
+				"lucide:circle",
+				"lucide:loader-circle",
+				"lucide:circle-minus",
+				// Penyusun RKAS bertahap (app/utils/susunRkas.ts, components/Rkas/Susun.vue)
+				"lucide:zap",
+				"lucide:wifi",
+				"lucide:droplet",
+				"lucide:phone",
+				"lucide:graduation-cap",
+				"lucide:briefcase",
+				"lucide:shield",
+				"lucide:coffee",
+				"lucide:calendar-sync",
+				"lucide:trophy",
+				"lucide:list",
+				"lucide:list-ordered",
+				"lucide:circle-check",
 				// Ikon jenis belanja di app/utils/spj.ts
 				"lucide:hand-coins",
 				"lucide:monitor",

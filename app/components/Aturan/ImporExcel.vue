@@ -37,6 +37,10 @@
 					</p>
 				</div>
 
+				<UFormField v-if="adaLomba" label="Iuran lomba per siswa (opsional)" help="Target biaya lomba dari kecamatan per siswa, mis. Rp35.000. Dipakai untuk membandingkan total biaya lomba di draft.">
+					<UInputNumber v-model="form.iuranLomba" :min="0" locale="id-ID" :format-options="{ maximumFractionDigits: 0 }" placeholder="Tidak ada" class="w-60" />
+				</UFormField>
+
 				<UFormField v-if="adaPorsiAtauKode" label="Berlaku untuk sumber dana" help="Kosong = semua sumber dana.">
 					<USelectMenu v-model="form.sumberDana" :items="fundItems" value-key="value" multiple placeholder="Semua sumber dana" class="w-full" />
 				</UFormField>
@@ -70,26 +74,33 @@
 	const fundItems = computed(() => funds.value.map((f) => ({ label: f.name, value: f.id })));
 	const sibuk = ref(false);
 	const pilih = ref<boolean[]>([]);
-	const form = reactive<{ nama: string, tingkat: TingkatPaket, tahun: number | null, kodeWajib: boolean, sumberDana: number[] }>({
+	const form = reactive<{ nama: string, tingkat: TingkatPaket, tahun: number | null, kodeWajib: boolean, sumberDana: number[], iuranLomba: number | null }>({
 		nama: "",
 		tingkat: "kabupaten",
 		tahun: null,
 		kodeWajib: true,
-		sumberDana: []
+		sumberDana: [],
+		iuranLomba: null
 	});
 
 	const ringkas = (l: LembarImpor) => l.jenis === "kode"
 		? `${l.kode.length} kode kegiatan`
 		: l.jenis === "matriks"
 			? `${l.baris.length} baris matriks kegiatan`
-			: `${l.aturan.length} aturan porsi`;
+			: l.jenis === "lomba"
+				? `${new Set(l.lomba.map((x) => x.kelompok)).size} kelompok, ${l.lomba.length} cabang lomba`
+				: `${l.aturan.length} aturan porsi`;
 
-	const adaPorsiAtauKode = computed(() => props.data?.lembar.some((l, i) => pilih.value[i] && l.jenis !== "matriks") ?? false);
+	const adaPorsiAtauKode = computed(() => props.data?.lembar.some((l, i) => pilih.value[i] && (l.jenis === "kode" || l.jenis === "porsi")) ?? false);
+	const adaLomba = computed(() => props.data?.lembar.some((l, i) => pilih.value[i] && l.jenis === "lomba") ?? false);
 
 	watch(() => props.data, (d) => {
 		if (!d) return;
 		// Lembar kode yang sama dengan referensi nasional tidak dicentang; sisanya dicentang.
-		pilih.value = d.lembar.map((l) => !(l.jenis === "kode" && samaDenganNasional(l.kode)));
+		// Lembar kode sama dengan nasional tidak dicentang; dari beberapa lembar lomba hanya yang pertama.
+		const lombaPertama = d.lembar.findIndex((l) => l.jenis === "lomba");
+		pilih.value = d.lembar.map((l, i) => !(l.jenis === "kode" && samaDenganNasional(l.kode)) && (l.jenis !== "lomba" || i === lombaPertama));
+		form.iuranLomba = null;
 		const judul = d.lembar.map((l) => l.judul);
 		form.nama = d.berkas.replace(AKHIRAN_SALINAN, "").trim() || "Paket aturan";
 		form.tingkat = "kabupaten";
@@ -121,6 +132,9 @@
 			kodeKegiatan: [...kode.values()],
 			kodeWajib: kode.size > 0 && form.kodeWajib,
 			matriks: dipilih.flatMap((l) => (l.jenis === "matriks" ? l.baris : [])),
+			// Beberapa lembar lomba: cabang yang sama (kelompok + nama) diambil sekali.
+			lomba: dipilih.flatMap((l) => (l.jenis === "lomba" ? l.lomba : [])).filter((x, i, arr) => arr.findIndex((y) => y.kelompok === x.kelompok && y.nama === x.nama) === i),
+			iuranLombaPerSiswa: form.iuranLomba,
 			diimpor: new Date().toISOString()
 		});
 		if (!paket) return;

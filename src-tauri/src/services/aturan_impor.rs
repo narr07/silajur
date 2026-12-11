@@ -5,6 +5,8 @@
 //! - Matriks kegiatan: kolom "Nama Barang/Kegiatan" + kolom bulan Jan..Des (sel terisi = bulan belanja).
 //! - Aturan porsi: kolom "Nama", "Batas" (Minimal/Maksimal), "Persen", lalu kriteria
 //!   "Kode Kegiatan", "Kode Rekening", "Kata", "Induk", "Catatan".
+//! - Daftar lomba (PMBK kecamatan): kolom "Jenis Kegiatan" + "Peserta" + "Pagu"; baris judul
+//!   tanpa pagu (mis. "Pelaksanaan Lomba FLSSN") menjadi kelompok lomba, baris "JUMLAH" menutupnya.
 //!
 //! Fungsi di sini murni (grid teks → data) supaya bisa dites tanpa file Excel.
 
@@ -51,6 +53,19 @@ pub struct BarisPorsi {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BarisLomba {
+	/// Kelompok lomba, mis. "FLSSN", "Sapta Lomba PAI".
+	pub kelompok: String,
+	/// Cabang lomba, mis. "Menyanyi Solo".
+	pub nama: String,
+	/// Peserta per cabang (bawaan).
+	pub peserta: f64,
+	/// Biaya kegiatan per cabang yang diikuti.
+	pub tarif: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", tag = "jenis")]
 pub enum IsiLembar {
 	#[serde(rename = "kode")]
@@ -59,6 +74,8 @@ pub enum IsiLembar {
 	Matriks { baris: Vec<BarisMatriks> },
 	#[serde(rename = "porsi")]
 	Porsi { aturan: Vec<BarisPorsi> },
+	#[serde(rename = "lomba")]
+	Lomba { lomba: Vec<BarisLomba> },
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -249,12 +266,57 @@ fn baca_porsi(grid: &[Vec<String>], header: usize) -> Vec<BarisPorsi> {
 		.collect()
 }
 
+/// "Pelaksanaan Lomba FLSSN" → "FLSSN"; "Pelaksanaan Sapta Lomba PAI" → "Sapta Lomba PAI".
+fn nama_kelompok_lomba(s: &str) -> String {
+	let mut t = rapi(s);
+	for awalan in ["pelaksanaan ", "lomba "] {
+		if t.to_lowercase().starts_with(awalan) {
+			t = t[awalan.len()..].trim().to_string();
+		}
+	}
+	t
+}
+
+fn baca_lomba(grid: &[Vec<String>], header: usize) -> Vec<BarisLomba> {
+	let h = &grid[header];
+	let Some(c_nama) = cari_kolom(h, |c| c == "jenis kegiatan" || c == "cabang" || c == "cabang lomba") else { return Vec::new() };
+	let c_peserta = cari_kolom(h, |c| c.starts_with("peserta"));
+	let c_pagu = cari_kolom(h, |c| c == "pagu" || c.starts_with("tarif") || c.starts_with("harga"));
+	let mut hasil = Vec::new();
+	let mut kelompok: Option<String> = None;
+	let mut tanpa_judul = 0;
+	for r in &grid[header + 1..] {
+		if r.iter().take(c_nama + 1).any(|v| kunci(v) == "jumlah") {
+			kelompok = None;
+			continue;
+		}
+		let nama = sel(r, Some(c_nama));
+		if nama.is_empty() {
+			continue;
+		}
+		let Some(tarif) = rupiah(&sel(r, c_pagu)).filter(|v| *v > 0) else {
+			kelompok = Some(nama_kelompok_lomba(&nama));
+			continue;
+		};
+		// Cabang setelah JUMLAH tanpa judul baru (di Excel kadang judulnya tidak ditulis): beri nama sementara.
+		let k = kelompok.get_or_insert_with(|| {
+			tanpa_judul += 1;
+			format!("Kelompok lomba {tanpa_judul}")
+		});
+		let peserta = sel(r, c_peserta).replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(0.0);
+		hasil.push(BarisLomba { kelompok: k.clone(), nama, peserta, tarif });
+	}
+	hasil
+}
+
 /// Kenali isi satu lembar. None bila tidak ada judul kolom yang dikenal.
 pub fn baca_lembar(nama_lembar: &str, grid: &[Vec<String>]) -> Option<LembarImpor> {
 	for (i, baris) in grid.iter().take(20).enumerate() {
 		let ada = |f: &dyn Fn(&str) -> bool| cari_kolom(baris, f).is_some();
 		let isi = if ada(&|c| c == "batas" || c.starts_with("batas ")) && ada(&|c| c.starts_with("persen")) {
 			IsiLembar::Porsi { aturan: baca_porsi(grid, i) }
+		} else if ada(&|c| c == "jenis kegiatan" || c.starts_with("cabang")) && ada(&|c| c.starts_with("peserta")) && ada(&|c| c == "pagu" || c.starts_with("tarif")) {
+			IsiLembar::Lomba { lomba: baca_lomba(grid, i) }
 		} else if ada(&|c| c == "kode kegiatan") && ada(&|c| c.starts_with("uraian")) {
 			IsiLembar::Kode { kode: baca_kode(grid, i) }
 		} else if ada(&|c| c.starts_with("nama barang") || c.starts_with("nama kegiatan")) {
@@ -266,6 +328,7 @@ pub fn baca_lembar(nama_lembar: &str, grid: &[Vec<String>]) -> Option<LembarImpo
 			IsiLembar::Kode { kode } => kode.is_empty(),
 			IsiLembar::Matriks { baris } => baris.is_empty(),
 			IsiLembar::Porsi { aturan } => aturan.is_empty(),
+			IsiLembar::Lomba { lomba } => lomba.is_empty(),
 		};
 		if kosong {
 			return None;
@@ -356,6 +419,32 @@ mod tests {
 		assert_eq!(aturan[2].jenis, "maks");
 		assert_eq!(aturan[2].persen, 20.0);
 		assert_eq!(aturan[2].kegiatan, vec!["*.12."]);
+	}
+
+	#[test]
+	fn lembar_lomba_pmbk() {
+		let grid = g(&[
+			&["DAFTAR KEGIATAN DAN PAGU PMBK TAHUN 2027"],
+			&[],
+			&["NO", "", "JENIS KEGIATAN", "PESERTA", "Kegiatan", "PAGU", "JUMLAH"],
+			&["I", "", "Pelaksanaan Lomba FLSSN"],
+			&["", "1", "Menyanyi Solo", "1", "1", "160000", "160000"],
+			&["", "2", "Tari Kreasi", "3", "", "195000", "0"],
+			&["JUMLAH", "", "", "4", "1", "", "160000", "1250000"],
+			&["III", "", "Pelaksanaan Sapta Lomba PAI"],
+			&["", "1", "CCPAI", "3", "1", "237500"],
+			&["JUMLAH"],
+			&["", "1", "Gobak Sodor", "5", "1", "372500"],
+			&["JUMLAH"],
+		]);
+		let l = baca_lembar("PMBK SD", &grid).unwrap();
+		assert_eq!(l.judul, "DAFTAR KEGIATAN DAN PAGU PMBK TAHUN 2027");
+		let IsiLembar::Lomba { lomba } = l.isi else { panic!("bukan lembar lomba") };
+		assert_eq!(lomba.len(), 4);
+		assert_eq!(lomba[0], BarisLomba { kelompok: "FLSSN".into(), nama: "Menyanyi Solo".into(), peserta: 1.0, tarif: 160_000 });
+		assert_eq!((lomba[1].nama.as_str(), lomba[1].peserta), ("Tari Kreasi", 3.0));
+		assert_eq!(lomba[2].kelompok, "Sapta Lomba PAI");
+		assert_eq!(lomba[3].kelompok, "Kelompok lomba 1", "cabang tanpa judul kelompok");
 	}
 
 	#[test]

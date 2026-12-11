@@ -4,6 +4,9 @@
 			<UButton color="neutral" variant="outline" icon="i-lucide-file-spreadsheet" :loading="busy" :disabled="!data" @click="exportXlsx">
 				{{ search.trim() ? "Excel hasil pencarian" : "Export Excel" }}
 			</UButton>
+			<UButton color="neutral" variant="outline" icon="i-lucide-stamp" :disabled="!itemDana.length" @click="cetakOpen = true">
+				Pengesahan, rekap, K-1
+			</UButton>
 			<UButton icon="i-lucide-printer" :disabled="!data || !filteredItems.length" @click="printPdf">
 				{{ search.trim() ? "PDF hasil pencarian" : "Cetak PDF" }}
 			</UButton>
@@ -64,6 +67,17 @@
 				:ui="{ td: 'py-1.5 text-sm', th: 'py-2 text-xs', tfoot: 'bg-elevated font-semibold' }"
 			/>
 		</div>
+
+		<RkasCetakDokumen
+			v-if="year"
+			v-model:open="cetakOpen"
+			:items="itemDana"
+			:pagu="paguDana"
+			:siswa="null"
+			:year="year"
+			:fund-label="funds.find((f) => f.id === fund)?.name ?? 'Semua sumber dana'"
+			:nama="`ARKAS ${year}`"
+		/>
 	</LayoutPageShell>
 </template>
 
@@ -286,6 +300,11 @@
 		}
 		return roots;
 	});
+
+	// Lembar Pengesahan, Rekap per semester, dan BOS K-1 dari RKAS ARKAS (seluruh tahun, sumber dana terpilih).
+	const cetakOpen = ref(false);
+	const itemDana = computed(() => (data.value?.items ?? []).filter((i) => fundArg.value === null || i.fundId === fundArg.value));
+	const paguDana = computed(() => activeAnggaran.value.reduce((s, a) => s + a.jumlah, 0) || null);
 
 	const { open: openPrint } = usePrint();
 	const printPdf = () => {

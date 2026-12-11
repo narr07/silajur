@@ -31,6 +31,7 @@ image = { version = "0.25.10", default-features = false, features = [
 	"png"
 ] }
 keyring = { version = "3", features = [ "windows-native" ] }
+memchr = "=2.8.3"
 pdf-extract = "0.12.1"
 rusqlite = { version = "0.40.2", features = [ "bundled-sqlcipher-vendored-openssl" ] }
 rust_xlsxwriter = { version = "0.99.1", default-features = false }

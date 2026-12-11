@@ -309,7 +309,17 @@ export interface Draft {
 	total: number
 	itemCount: number
 	updatedAt: string
+	/** Pagu yang diisi sendiri; null = pakai pagu anggaran ARKAS. */
+	paguManual: number | null
+	/** Jumlah siswa kelas 1..6 untuk rumus volume; null = belum diisi. */
+	siswa: number[] | null
 }
+
+/** Volume dari jumlah siswa: kelas yang dihitung x pengali. */
+export interface RumusVolume { kelas: number[], faktor: number }
+
+/** Pagu anggaran sumber dana di ARKAS untuk tahun draft. */
+export interface PaguArkas { jumlah: number, disetujui: boolean, revisi: number }
 
 export interface DraftItem {
 	id: string
@@ -321,6 +331,8 @@ export interface DraftItem {
 	hargaSatuan: number
 	volumeBulan: number[]
 	sumberIdRapbs: string | null
+	/** null = volume diisi tangan. */
+	rumusVolume?: RumusVolume | null
 }
 
 export interface DraftDetail {
@@ -330,6 +342,7 @@ export interface DraftDetail {
 	kodeNames: Record<string, string>
 	rekeningNames: Record<string, string>
 	fundName: string
+	paguArkas: PaguArkas | null
 }
 
 // ---- Backup ----

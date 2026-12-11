@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::error::{validate_year, AppError, AppResult};
-use crate::repo::app::siplah::{SiplahProduk, SiplahToko};
+use crate::repo::app::siplah::{ProdukKelipatan, SiplahProduk, SiplahToko};
 use crate::repo::arkas::bku;
 use crate::repo::arkas::rkas::{self, StandarHarga};
 use crate::siplah::{self, Platform};
@@ -138,6 +138,12 @@ pub fn siplah_toko_delete(state: State<'_, AppState>, id: i64) -> AppResult<()> 
 #[tauri::command(async)]
 pub fn siplah_produk_list(state: State<'_, AppState>, toko_id: i64, keyword: Option<String>) -> AppResult<Vec<SiplahProduk>> {
 	state.app_db().siplah_produk_list(toko_id, keyword.as_deref())
+}
+
+/// Produk semua toko yang harganya kelipatan pas dari `sisa` (penyeimbang tahap di draft RKAS).
+#[tauri::command(async)]
+pub fn siplah_produk_kelipatan(state: State<'_, AppState>, sisa: i64, keyword: Option<String>, volume_maks: Option<i64>) -> AppResult<Vec<ProdukKelipatan>> {
+	state.app_db().siplah_produk_kelipatan(sisa, keyword.as_deref(), volume_maks.unwrap_or(500).clamp(1, 100_000), 60)
 }
 
 /// Progres sinkronisasi, dikirim ke frontend lewat event `siplah-sync-progress`.

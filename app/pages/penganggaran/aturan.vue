@@ -150,6 +150,50 @@
 							</template>
 						</UTable>
 					</template>
+
+					<!-- Lomba PMBK -->
+					<template v-if="tab === 'lomba'">
+						<UAlert
+							v-if="terpilih.id === PAKET_NASIONAL"
+							color="neutral"
+							variant="subtle"
+							icon="i-lucide-info"
+							title="Lomba diatur per kecamatan"
+							description="Paket nasional tidak berisi lomba. Isi cabang lomba di Aturan sekolah, atau impor lembar PMBK dari Excel kecamatan."
+						/>
+						<template v-else>
+							<div class="flex flex-wrap items-end gap-3">
+								<UFormField label="Iuran lomba per siswa" help="Target biaya lomba dari kecamatan, mis. Rp35.000 × jumlah siswa.">
+									<UInputNumber v-model="iuranLomba" :min="0" :step="1000" placeholder="Tidak ada" class="w-48" />
+								</UFormField>
+								<UButton color="neutral" variant="outline" icon="i-lucide-check" :disabled="iuranLomba === terpilih.iuranLombaPerSiswa" :loading="sibuk" @click="simpanLomba(terpilih.lomba)">
+									Simpan iuran
+								</UButton>
+								<div class="flex-1" />
+								<UButton icon="i-lucide-plus" @click="bukaLomba(null)">
+									Tambah cabang
+								</UButton>
+							</div>
+							<UTable
+								:data="terpilih.lomba"
+								:columns="kolomLomba"
+								sticky
+								empty="Belum ada cabang lomba. Tambah sendiri atau impor lembar PMBK dari Excel."
+								class="max-h-[calc(100vh-26rem)] border border-default"
+								:ui="{ td: 'py-1.5 text-sm align-top', th: 'py-2 text-xs' }"
+							>
+								<template #aksi-cell="{ row }">
+									<div class="flex justify-end gap-1">
+										<UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" aria-label="Ubah cabang" @click="bukaLomba(row.index)" />
+										<UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" aria-label="Hapus cabang" @click="hapusLomba(row.index)" />
+									</div>
+								</template>
+							</UTable>
+							<p v-if="terpilih.lomba.length" class="text-sm text-muted">
+								{{ terpilih.lomba.length }} cabang · biaya kegiatan Rp{{ angka(terpilih.lomba.reduce((s, l) => s + l.tarif, 0)) }}
+							</p>
+						</template>
+					</template>
 				</div>
 			</div>
 		</div>
@@ -197,6 +241,38 @@
 			</template>
 		</UModal>
 
+		<!-- Cabang lomba -->
+		<UModal v-model:open="lombaOpen" :title="lombaIndex === null ? 'Tambah cabang lomba' : 'Ubah cabang lomba'">
+			<template #body>
+				<div class="space-y-3">
+					<UFormField label="Kelompok" help="Mis. FLSSN, Sapta Lomba PAI, O2SN. Ketik nama baru bila belum ada.">
+						<UInputMenu v-model="lombaForm.kelompok" :items="kelompokLomba" create-item class="w-full" @create="(v: string) => (lombaForm.kelompok = v)" />
+					</UFormField>
+					<UFormField label="Cabang lomba">
+						<UInput v-model="lombaForm.nama" class="w-full" />
+					</UFormField>
+					<div class="grid grid-cols-2 gap-3">
+						<UFormField label="Peserta" help="Jumlah anak per sekolah.">
+							<UInputNumber v-model="lombaForm.peserta" :min="0" class="w-full" />
+						</UFormField>
+						<UFormField label="Biaya kegiatan (Rp)" help="Pagu per cabang dari kecamatan.">
+							<UInputNumber v-model="lombaForm.tarif" :min="0" :step="1000" class="w-full" />
+						</UFormField>
+					</div>
+				</div>
+			</template>
+			<template #footer>
+				<div class="flex w-full justify-end gap-2">
+					<UButton color="neutral" variant="outline" @click="lombaOpen = false">
+						Batal
+					</UButton>
+					<UButton icon="i-lucide-check" :disabled="!lombaForm.nama.trim()" :loading="sibuk" @click="simpanCabang">
+						Simpan
+					</UButton>
+				</div>
+			</template>
+		</UModal>
+
 		<!-- Hapus paket -->
 		<UModal v-model:open="hapusOpen" title="Hapus paket aturan?">
 			<template #body>
@@ -238,7 +314,8 @@
 	const ringkas = (p: PaketAturan) => [
 		p.porsi.length && `${p.porsi.length} aturan porsi`,
 		p.kodeKegiatan.length && `${p.kodeKegiatan.length} kode`,
-		p.matriks.length && `${p.matriks.length} kegiatan matriks`
+		p.matriks.length && `${p.matriks.length} kegiatan matriks`,
+		p.lomba.length && `${p.lomba.length} cabang lomba`
 	].filter(Boolean).join(" · ") || "kosong";
 	const tanggal = (iso: string) => new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 	const namaSumberDana = (ids: number[]) => (ids.length ? ids.map((id) => funds.value.find((f) => f.id === id)?.name ?? `#${id}`).join(", ") : "semua");
@@ -249,20 +326,21 @@
 	].filter(Boolean).join(" atau ") || "belum ada kriteria";
 
 	// Tab
-	const tab = ref<"porsi" | "kode" | "matriks">("porsi");
+	const tab = ref<"porsi" | "kode" | "matriks" | "lomba">("porsi");
 	const cariKode = ref("");
 	const tabItems = computed(() => {
 		const p = terpilih.value;
 		return [
 			{ label: `Aturan porsi (${p?.porsi.length ?? 0})`, value: "porsi", icon: "i-lucide-chart-pie" },
 			{ label: `Kode kegiatan (${p?.kodeKegiatan.length ?? 0})`, value: "kode", icon: "i-lucide-list-tree" },
-			{ label: `Matriks kegiatan (${p?.matriks.length ?? 0})`, value: "matriks", icon: "i-lucide-calendar-range" }
+			{ label: `Matriks kegiatan (${p?.matriks.length ?? 0})`, value: "matriks", icon: "i-lucide-calendar-range" },
+			{ label: `Lomba (${p?.lomba.length ?? 0})`, value: "lomba", icon: "i-lucide-trophy" }
 		];
 	});
 	// Paket baru dipilih: buka tab pertama yang ada isinya.
 	watch(terpilihId, () => {
 		const p = terpilih.value;
-		tab.value = p && !p.porsi.length ? (p.kodeKegiatan.length ? "kode" : p.matriks.length ? "matriks" : "porsi") : "porsi";
+		tab.value = p && !p.porsi.length ? (p.kodeKegiatan.length ? "kode" : p.matriks.length ? "matriks" : p.lomba.length ? "lomba" : "porsi") : "porsi";
 		cariKode.value = "";
 	});
 
@@ -311,6 +389,56 @@
 		})),
 		{ accessorKey: "keterangan", header: "Keterangan", cell: ({ row }) => (row.original.judul ? "" : row.original.keterangan), meta: { class: { td: "whitespace-normal text-muted" } } }
 	];
+
+	// Lomba PMBK (diisi sendiri atau dari impor Excel)
+	const kolomLomba: TableColumn<LombaRef>[] = [
+		{ accessorKey: "kelompok", header: "Kelompok", meta: { class: { td: "whitespace-nowrap font-medium" } } },
+		{ accessorKey: "nama", header: "Cabang lomba", meta: { class: { td: "whitespace-normal min-w-56" } } },
+		{ accessorKey: "peserta", header: "Peserta", cell: ({ row }) => angka(row.original.peserta), meta: { class: { th: "text-right", td: "text-right tabular" } } },
+		{ accessorKey: "tarif", header: "Biaya kegiatan", cell: ({ row }) => angka(row.original.tarif), meta: { class: { th: "text-right", td: "text-right tabular whitespace-nowrap" } } },
+		{ id: "aksi", header: "" }
+	];
+	const iuranLomba = ref<number | null>(null);
+	watch(() => terpilih.value?.iuranLombaPerSiswa, (v) => (iuranLomba.value = v ?? null), { immediate: true });
+	const kelompokLomba = computed(() => [...new Set((terpilih.value?.lomba ?? []).map((l) => l.kelompok))]);
+	const lombaOpen = ref(false);
+	const lombaIndex = ref<number | null>(null);
+	const lombaForm = reactive<LombaRef>({ kelompok: "", nama: "", peserta: 1, tarif: 0 });
+
+	const simpanLomba = async (lomba: LombaRef[]) => {
+		const p = terpilih.value;
+		if (!p || p.id === PAKET_NASIONAL) return false;
+		sibuk.value = true;
+		try {
+			const baru = rapikanPaket({ ...structuredClone(toRaw(p)), lomba, iuranLombaPerSiswa: iuranLomba.value || null });
+			if (baru) await simpanPaket(baru);
+			return true;
+		} catch (err) {
+			toast.add({ title: "Gagal menyimpan lomba", description: errorMessage(err), color: "error" });
+			return false;
+		} finally {
+			sibuk.value = false;
+		}
+	};
+	const bukaLomba = (index: number | null) => {
+		const ada = index === null ? null : terpilih.value?.lomba[index];
+		Object.assign(lombaForm, ada ? { ...ada } : { kelompok: kelompokLomba.value.at(-1) ?? "", nama: "", peserta: 1, tarif: 0 });
+		lombaIndex.value = ada ? index : null;
+		lombaOpen.value = true;
+	};
+	const simpanCabang = async () => {
+		const daftar = [...(terpilih.value?.lomba ?? [])];
+		const isi = { ...toRaw(lombaForm), kelompok: lombaForm.kelompok.trim() || "Lomba", nama: lombaForm.nama.trim() };
+		if (lombaIndex.value === null) {
+			// Cabang baru masuk di akhir kelompoknya supaya urutan per kelompok tetap rapi.
+			const akhir = daftar.findLastIndex((l) => l.kelompok === isi.kelompok);
+			daftar.splice(akhir < 0 ? daftar.length : akhir + 1, 0, isi);
+		} else {
+			daftar[lombaIndex.value] = isi;
+		}
+		if (await simpanLomba(daftar)) lombaOpen.value = false;
+	};
+	const hapusLomba = (index: number) => simpanLomba((terpilih.value?.lomba ?? []).filter((_, i) => i !== index));
 
 	const ubahAktif = async (p: PaketAturan, aktif: boolean) => {
 		try {
@@ -379,7 +507,7 @@
 			{ label: "Impor paket (.json)", icon: "i-lucide-file-json", onSelect: imporJson },
 			{ label: "Export semua paket", icon: "i-lucide-files", disabled: paket.value.every((p) => p.id === PAKET_NASIONAL), onSelect: () => exportPaket(paket.value.filter((p) => p.id !== PAKET_NASIONAL)) }
 		],
-		[{ label: "Unduh template Excel", description: "Format lembar aturan porsi, kode kegiatan pilihan, dan matriks", icon: "i-lucide-file-spreadsheet", onSelect: unduhTemplate }]
+		[{ label: "Unduh template Excel", description: "Format lembar aturan porsi, kode kegiatan pilihan, matriks, dan lomba PMBK", icon: "i-lucide-file-spreadsheet", onSelect: unduhTemplate }]
 	]);
 
 	// Ubah paket

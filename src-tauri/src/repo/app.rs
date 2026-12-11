@@ -119,6 +119,10 @@ const MIGRATIONS: &[&str] = &[
 	siplah::MIGRATION,
 	// 9: banyak platform SIPLah (Gramedia, Intan, Temprina, Masmedia) dan harga zona
 	siplah::MIGRATION_PLATFORM,
+	// 10: pagu draft RKAS yang diisi manual (bila ARKAS belum punya anggaran tahun itu)
+	rkas_draft::MIGRATION_PAGU,
+	// 11: jumlah siswa per kelas di draft dan rumus volume item (volume dari jumlah siswa)
+	rkas_draft::MIGRATION_SISWA,
 ];
 
 pub struct AppDb {

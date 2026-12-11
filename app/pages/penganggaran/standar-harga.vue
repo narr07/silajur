@@ -139,7 +139,11 @@
 
 	watch([keyword, year], search);
 
-	onMounted(() => nextTick(() => input.value?.inputRef?.focus()));
+	onMounted(() => {
+		nextTick(() => input.value?.inputRef?.focus());
+		// Katalog dimuat ke memori sekali per koneksi ARKAS; pencarian berikutnya langsung.
+		if (connected.value) api.standarHargaSiapkan().catch(() => null);
+	});
 
 	const nominal = { th: "text-right", td: "text-right tabular whitespace-nowrap" };
 	const columns: TableColumn<StandarHarga>[] = [

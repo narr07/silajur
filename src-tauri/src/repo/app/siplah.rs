@@ -8,6 +8,15 @@ use serde::{Deserialize, Serialize};
 use super::AppDb;
 use crate::error::AppResult;
 
+/// Produk SIPLah yang harganya pas berkali-kali dengan sisa pagu.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProdukKelipatan {
+	pub produk: SiplahProduk,
+	pub toko: String,
+	pub volume: i64,
+}
+
 pub const MIGRATION: &str = "CREATE TABLE siplah_toko (
 	id INTEGER PRIMARY KEY,
 	nama TEXT NOT NULL,
@@ -236,6 +245,46 @@ impl AppDb {
 		Ok(rows)
 	}
 
+	/// Produk semua toko yang harganya membagi habis `sisa` (kelipatan), untuk menutup sisa pagu tahap:
+	/// sisa Rp100.000 dan harga Rp10.000 → volume 10. Urut dari volume terkecil (harga terbesar),
+	/// lalu yang paling laku. Volume dibatasi `volume_maks` supaya usulan tetap wajar.
+	pub fn siplah_produk_kelipatan(&self, sisa: i64, keyword: Option<&str>, volume_maks: i64, batas: usize) -> AppResult<Vec<ProdukKelipatan>> {
+		if sisa <= 0 || volume_maks <= 0 {
+			return Ok(Vec::new());
+		}
+		let keyword = keyword.map(str::trim).filter(|k| !k.is_empty()).map(|k| format!("%{k}%"));
+		let mut stmt = self.conn.prepare(
+			"SELECT p.id, p.toko_id, p.nama, p.harga, p.harga_max, p.stok, p.terjual,
+			        REPLACE(p.gambar, 'worker-siplah.tokoladang.co.id', 'siplah-oss.tokoladang.co.id'), p.kena_pajak, p.url, t.nama
+			 FROM siplah_produk p JOIN siplah_toko t ON t.id = p.toko_id
+			 WHERE p.harga > 0 AND ?1 % p.harga = 0 AND ?1 / p.harga <= ?2 AND (?3 IS NULL OR p.nama LIKE ?3)
+			 ORDER BY ?1 / p.harga ASC, p.terjual DESC, p.nama COLLATE NOCASE ASC
+			 LIMIT ?4",
+		)?;
+		let rows = stmt
+			.query_map(params![sisa, volume_maks, keyword, batas as i64], |r| {
+				let harga: i64 = r.get(3)?;
+				Ok(ProdukKelipatan {
+					produk: SiplahProduk {
+						id: r.get(0)?,
+						toko_id: r.get(1)?,
+						nama: r.get(2)?,
+						harga,
+						harga_max: r.get(4)?,
+						stok: r.get(5)?,
+						terjual: r.get(6)?,
+						gambar: r.get(7)?,
+						kena_pajak: r.get::<_, i64>(8)? != 0,
+						url: r.get(9)?,
+					},
+					toko: r.get(10)?,
+					volume: sisa / harga,
+				})
+			})?
+			.collect::<Result<Vec<_>, _>>()?;
+		Ok(rows)
+	}
+
 	pub fn siplah_produk_save_batch(&mut self, toko_id: i64, produk_list: &[SiplahProduk]) -> AppResult<i64> {
 		let tx = self.conn.transaction()?;
 		tx.execute("DELETE FROM siplah_produk WHERE toko_id = ?1", params![toko_id])?;
@@ -330,5 +379,21 @@ mod tests {
 		assert!(db.siplah_toko_save(&toko(-2, "intan", "toko-a")).is_err());
 		// Kode sama di platform lain boleh.
 		db.siplah_toko_save(&toko(-3, "temprina", "toko-a")).unwrap();
+	}
+
+	#[test]
+	fn produk_kelipatan_sisa() {
+		let mut db = AppDb::open_in_memory().unwrap();
+		db.siplah_toko_save(&toko(1, "tokoladang", "1")).unwrap();
+		let mut list = vec![produk(1, 1, 10_000, None), produk(2, 1, 30_000, None), produk(3, 1, 25_000, None), produk(4, 1, 1_000, None)];
+		list[1].nama = "Kertas HVS".into();
+		db.siplah_produk_save_batch(1, &list).unwrap();
+		let hasil = db.siplah_produk_kelipatan(100_000, None, 50, 10).unwrap();
+		// 30.000 tidak membagi habis; 1.000 butuh 100 buah (di atas batas 50).
+		assert_eq!(hasil.iter().map(|h| (h.produk.id, h.volume)).collect::<Vec<_>>(), vec![(3, 4), (1, 10)]);
+		assert_eq!(hasil[0].toko, "Toko Uji");
+		assert!(db.siplah_produk_kelipatan(90_000, Some("kertas"), 50, 10).unwrap().iter().all(|h| h.produk.id == 2));
+		assert_eq!(db.siplah_produk_kelipatan(90_000, Some("kertas"), 50, 10).unwrap().len(), 1);
+		assert!(db.siplah_produk_kelipatan(0, None, 50, 10).unwrap().is_empty());
 	}
 }

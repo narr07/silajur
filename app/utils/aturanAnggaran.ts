@@ -44,6 +44,15 @@ export interface BarisMatriks {
 	keterangan: string
 }
 
+/** Cabang lomba (PMBK kecamatan) beserta peserta bawaan dan biaya kegiatan per cabang. */
+export interface LombaRef {
+	/** Kelompok lomba, mis. "FLSSN", "Sapta Lomba PAI", "O2SN". */
+	kelompok: string
+	nama: string
+	peserta: number
+	tarif: number
+}
+
 export interface PaketAturan {
 	id: string
 	nama: string
@@ -59,6 +68,10 @@ export interface PaketAturan {
 	/** Bila true, item draft yang memakai kode di luar `kodeKegiatan` diberi peringatan. */
 	kodeWajib: boolean
 	matriks: BarisMatriks[]
+	/** Daftar cabang lomba kecamatan (PMBK); diimpor dari Excel atau diisi sendiri. */
+	lomba: LombaRef[]
+	/** Iuran/target lomba per siswa dari kecamatan (mis. Rp35.000); null = tidak ada. */
+	iuranLombaPerSiswa: number | null
 	/** Tanggal impor (ISO); kosong untuk paket bawaan. */
 	diimpor: string
 }
@@ -84,6 +97,8 @@ export const paketNasional = (sumberReguler: number[], aktif = true): PaketAtura
 	kodeKegiatan: kodeNasional(),
 	kodeWajib: false,
 	matriks: [],
+	lomba: [],
+	iuranLombaPerSiswa: null,
 	diimpor: ""
 });
 
@@ -99,6 +114,8 @@ export const paketSekolah = (): PaketAturan => ({
 	kodeKegiatan: [],
 	kodeWajib: false,
 	matriks: [],
+	lomba: [],
+	iuranLombaPerSiswa: null,
 	diimpor: ""
 });
 
@@ -134,6 +151,13 @@ export const rapikanPaket = (p: Partial<PaketAturan>): PaketAturan | null => {
 			bulan: (Array.isArray(m.bulan) ? m.bulan : []).map(Number).filter((b) => b >= 1 && b <= 12),
 			keterangan: teks(m.keterangan)
 		})).filter((m) => m.nama),
+		lomba: (Array.isArray(p.lomba) ? p.lomba : []).map((l) => ({
+			kelompok: teks(l.kelompok) || "Lomba",
+			nama: teks(l.nama),
+			peserta: Math.max(0, angkaAtauNull(l.peserta) ?? 0),
+			tarif: Math.max(0, Math.round(angkaAtauNull(l.tarif) ?? 0))
+		})).filter((l) => l.nama),
+		iuranLombaPerSiswa: angkaAtauNull(p.iuranLombaPerSiswa),
 		diimpor: teks(p.diimpor)
 	};
 };
@@ -156,6 +180,13 @@ export const porsiGabungan = (paket: PaketAturan[]): AturanPorsi[] =>
 		id: `${p.id}:${a.id}`,
 		asal: { paketId: p.id, paketNama: p.nama, tingkat: p.tingkat, aturanId: a.id }
 	})));
+
+/** Cabang lomba dari semua paket aktif (paket kecamatan/kabupaten dan aturan sekolah). */
+export const lombaGabungan = (paket: PaketAturan[]): LombaRef[] => paket.filter((p) => p.aktif).flatMap((p) => p.lomba);
+
+/** Iuran lomba per siswa dari paket aktif pertama yang mengisinya. */
+export const iuranLombaAktif = (paket: PaketAturan[]): number | null =>
+	paket.find((p) => p.aktif && p.iuranLombaPerSiswa && p.iuranLombaPerSiswa > 0)?.iuranLombaPerSiswa ?? null;
 
 export interface KodeDiLuarDaftar {
 	paketId: string
@@ -209,6 +240,7 @@ export type LembarImpor = { namaLembar: string, judul: string } & (
 	| { jenis: "kode", kode: KodeImpor[] }
 	| { jenis: "matriks", baris: BarisMatriks[] }
 	| { jenis: "porsi", aturan: PorsiImpor[] }
+	| { jenis: "lomba", lomba: LombaRef[] }
 );
 
 export interface ImporExcel {

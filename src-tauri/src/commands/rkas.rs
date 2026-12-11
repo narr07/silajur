@@ -84,6 +84,13 @@ pub fn standar_harga_search(state: State<'_, AppState>, year: i32, keyword: Stri
 	state.with_arkas(|db| rkas::standar_harga_search(db, year, keyword, 200))
 }
 
+/// Muat katalog standar harga ke memori lebih dulu (dipanggil saat halaman Cari Barang dibuka),
+/// supaya pencarian pertama tidak menunggu. Mengembalikan jumlah barang di katalog.
+#[tauri::command(async)]
+pub fn standar_harga_siapkan(state: State<'_, AppState>) -> AppResult<usize> {
+	state.with_arkas(|db| Ok(rkas::katalog_barang(db)?.jumlah()))
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Dashboard {

@@ -9,10 +9,12 @@
 //! salinan sementara di folder temp. File asli tetap tidak disentuh.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
+use super::rkas::KatalogBarang;
 use crate::error::{AppError, AppResult};
 
 pub struct ArkasDb {
@@ -21,6 +23,8 @@ pub struct ArkasDb {
 	pub source_path: PathBuf,
 	/// Terisi bila data dibaca dari salinan sementara.
 	pub snapshot_path: Option<PathBuf>,
+	/// Katalog standar harga di memori (lihat `rkas::katalog_barang`); ikut hilang saat koneksi diganti.
+	pub(crate) katalog: OnceLock<Arc<KatalogBarang>>,
 }
 
 /// Lokasi default database ARKAS: `%APPDATA%\Arkas\arkas.db`.
@@ -73,11 +77,11 @@ impl ArkasDb {
 		}
 
 		match open_readonly(path, key) {
-			Ok(conn) => Ok(Self { conn, source_path: path.to_path_buf(), snapshot_path: None }),
+			Ok(conn) => Ok(Self { conn, source_path: path.to_path_buf(), snapshot_path: None, katalog: OnceLock::new() }),
 			Err(err) if err.sqlite_error_code() == Some(ErrorCode::CannotOpen) => {
 				let snapshot = Self::copy_to_temp(path)?;
 				let conn = open_readonly(&snapshot, key).map_err(map_open_error)?;
-				Ok(Self { conn, source_path: path.to_path_buf(), snapshot_path: Some(snapshot) })
+				Ok(Self { conn, source_path: path.to_path_buf(), snapshot_path: Some(snapshot), katalog: OnceLock::new() })
 			}
 			Err(err) => Err(map_open_error(err)),
 		}

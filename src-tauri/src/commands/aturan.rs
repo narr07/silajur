@@ -124,6 +124,32 @@ pub fn aturan_template_excel(path: String) -> AppResult<String> {
 	ws.write_string(3, 13, "√")?;
 	ws.set_column_width(1, 40)?;
 
+	let ws = wb.add_worksheet().set_name("Lomba PMBK")?;
+	ws.write_string(0, 0, "Daftar kegiatan dan pagu lomba PMBK. Baris tanpa pagu = judul kelompok; PESERTA kosong = sekolah tidak ikut cabang itu.")?;
+	for (c, k) in ["NO", "JENIS KEGIATAN", "PESERTA", "PAGU"].iter().enumerate() {
+		ws.write_string_with_format(1, c as u16, *k, &tebal)?;
+	}
+	let contoh: [(&str, &str, Option<f64>, Option<f64>); 6] = [
+		("I", "Pelaksanaan Lomba FLSSN", None, None),
+		("1", "Menyanyi Solo", Some(1.0), Some(160_000.0)),
+		("2", "Tari Kreasi", None, Some(195_000.0)),
+		("II", "Pelaksanaan Lomba O2SN", None, None),
+		("1", "Atletik", Some(2.0), Some(185_000.0)),
+		("2", "Sepak Bola mini", Some(5.0), Some(372_500.0)),
+	];
+	for (r, (no, nama, peserta, pagu)) in contoh.iter().enumerate() {
+		let r = r as u32 + 2;
+		ws.write_string(r, 0, *no)?;
+		ws.write_string(r, 1, *nama)?;
+		if let Some(p) = peserta {
+			ws.write_number(r, 2, *p)?;
+		}
+		if let Some(p) = pagu {
+			ws.write_number(r, 3, *p)?;
+		}
+	}
+	ws.set_column_width(1, 36)?;
+
 	wb.save(&target)?;
 	Ok(target.display().to_string())
 }
@@ -167,6 +193,30 @@ mod tests {
 	use super::*;
 
 	/// Baca file Excel asli (dijalankan manual):
+	#[test]
+	fn template_terbaca_ulang() {
+		let dir = std::env::temp_dir().join(format!("silajur-template-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let path = aturan_template_excel(dir.join("Template").display().to_string()).unwrap();
+		let hasil = aturan_baca_excel(path).unwrap();
+		let _ = std::fs::remove_dir_all(&dir);
+		let jenis: Vec<&str> = hasil
+			.lembar
+			.iter()
+			.map(|l| match &l.isi {
+				crate::services::aturan_impor::IsiLembar::Kode { .. } => "kode",
+				crate::services::aturan_impor::IsiLembar::Matriks { .. } => "matriks",
+				crate::services::aturan_impor::IsiLembar::Porsi { .. } => "porsi",
+				crate::services::aturan_impor::IsiLembar::Lomba { lomba } => {
+					assert_eq!(lomba.len(), 4);
+					assert_eq!((lomba[3].kelompok.as_str(), lomba[3].nama.as_str(), lomba[3].tarif), ("O2SN", "Sepak Bola mini", 372_500));
+					"lomba"
+				}
+			})
+			.collect();
+		assert_eq!(jenis, ["porsi", "kode", "matriks", "lomba"]);
+	}
+
 	/// `SILAJUR_ATURAN_XLSX="path.xlsx" cargo test real_aturan_excel -- --ignored --nocapture`
 	#[test]
 	#[ignore]
@@ -189,6 +239,17 @@ mod tests {
 					baris.first()
 				),
 				crate::services::aturan_impor::IsiLembar::Porsi { aturan } => format!("{} aturan", aturan.len()),
+				crate::services::aturan_impor::IsiLembar::Lomba { lomba } => format!(
+					"{} cabang lomba, total {}, kelompok {:?}",
+					lomba.len(),
+					lomba.iter().map(|l| l.tarif).sum::<i64>(),
+					lomba.iter().map(|l| l.kelompok.as_str()).fold(Vec::<&str>::new(), |mut v, k| {
+						if !v.contains(&k) {
+							v.push(k);
+						}
+						v
+					})
+				),
 			};
 			println!("- {} | judul: {} | {}", l.nama_lembar, l.judul, ringkas);
 		}

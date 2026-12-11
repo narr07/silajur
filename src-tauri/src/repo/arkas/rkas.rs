@@ -2,6 +2,7 @@
 //! status anggaran, dan katalog standar harga. HANYA BACA, lihat `conn.rs`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rusqlite::params;
 use serde::Serialize;
@@ -193,17 +194,87 @@ pub fn rekening_names(db: &ArkasDb, year: i32) -> AppResult<HashMap<String, Stri
 }
 
 /// Cari katalog standar harga (`ref_acuan_barang`) berdasarkan nama barang atau kode rekening.
-pub fn standar_harga_search(db: &ArkasDb, year: i32, keyword: &str, limit: u32) -> AppResult<Vec<StandarHarga>> {
-	let pattern = format!("%{}%", keyword.trim());
+/// Teks semua baris digabung jadi satu (dipisah baris baru) supaya satu kata kunci cukup dicari
+/// sekali dengan `memchr::memmem` (cepat, juga di build dev).
+struct TeksGabungan {
+	teks: String,
+	/// Posisi awal teks setiap baris di `teks`.
+	awal: Vec<usize>,
+}
+
+impl TeksGabungan {
+	fn new<'a>(isi: impl Iterator<Item = &'a str>) -> Self {
+		let mut teks = String::new();
+		let mut awal = Vec::new();
+		for t in isi {
+			awal.push(teks.len());
+			// Baris baru di dalam data diganti spasi supaya kecocokan tidak melintasi dua baris.
+			teks.extend(t.to_lowercase().chars().map(|c| if c == '\n' { ' ' } else { c }));
+			teks.push('\n');
+		}
+		Self { teks, awal }
+	}
+
+	/// Tandai baris yang memuat `kata`.
+	fn tandai(&self, kata: &memchr::memmem::Finder<'_>, cocok: &mut [bool]) {
+		for pos in kata.find_iter(self.teks.as_bytes()) {
+			let i = self.awal.partition_point(|&a| a <= pos) - 1;
+			cocok[i] = true;
+		}
+	}
+}
+
+/// Katalog standar harga aktif (`ref_acuan_barang`, ±80 ribu baris) di memori. Membaca tabel
+/// terenkripsi butuh ±0,4 detik per pencarian; di memori cukup beberapa milidetik.
+pub struct KatalogBarang {
+	/// Urut tahun terbaru lalu nama barang, sama dengan urutan hasil pencarian.
+	barang: Vec<StandarHarga>,
+	nama: TeksGabungan,
+	kode: TeksGabungan,
+}
+
+impl KatalogBarang {
+	pub fn new(mut barang: Vec<StandarHarga>) -> Self {
+		// Tahun kosong di akhir (seperti ORDER BY tahun DESC di SQLite).
+		barang.sort_by(|a, b| b.tahun.cmp(&a.tahun).then_with(|| a.nama_barang.cmp(&b.nama_barang)));
+		let nama = TeksGabungan::new(barang.iter().map(|b| b.nama_barang.as_str()));
+		let kode = TeksGabungan::new(barang.iter().map(|b| b.kode_rekening.as_deref().unwrap_or_default()));
+		Self { barang, nama, kode }
+	}
+
+	pub fn jumlah(&self) -> usize {
+		self.barang.len()
+	}
+
+	/// Nama barang atau kode rekening yang memuat kata kunci (tanpa beda huruf besar/kecil).
+	/// Barang tahun anggaran yang dicari didahulukan, lalu tahun lain dari yang terbaru.
+	pub fn cari(&self, year: i32, keyword: &str, limit: usize) -> Vec<StandarHarga> {
+		let kata = keyword.trim().to_lowercase();
+		if kata.is_empty() || kata.contains('\n') || limit == 0 {
+			return Vec::new();
+		}
+		let finder = memchr::memmem::Finder::new(kata.as_bytes());
+		let mut cocok = vec![false; self.barang.len()];
+		self.nama.tandai(&finder, &mut cocok);
+		self.kode.tandai(&finder, &mut cocok);
+		let tahun = Some(i64::from(year));
+		let pilih = |ini: bool| self.barang.iter().zip(&cocok).filter(move |(b, &c)| c && (b.tahun == tahun) == ini).map(|(b, _)| b);
+		pilih(true).chain(pilih(false)).take(limit).cloned().collect()
+	}
+}
+
+/// Katalog standar harga koneksi ini: dibaca dari ARKAS sekali, lalu dipakai ulang.
+pub fn katalog_barang(db: &ArkasDb) -> AppResult<Arc<KatalogBarang>> {
+	if let Some(k) = db.katalog.get() {
+		return Ok(k.clone());
+	}
 	let mut stmt = db.conn().prepare(
 		"SELECT kode_rekening, nama_barang, satuan, harga_barang, batas_bawah, batas_atas, CAST(tahun AS INTEGER)
 		 FROM ref_acuan_barang
-		 WHERE (nama_barang LIKE ?1 OR kode_rekening LIKE ?1) AND expired_date IS NULL
-		 ORDER BY CASE WHEN CAST(tahun AS INTEGER) = ?2 THEN 0 ELSE 1 END, tahun DESC, nama_barang
-		 LIMIT ?3",
+		 WHERE expired_date IS NULL",
 	)?;
-	let rows = stmt
-		.query_map(params![pattern, year, limit], |r| {
+	let barang = stmt
+		.query_map([], |r| {
 			Ok(StandarHarga {
 				kode_rekening: text(r, 0)?,
 				nama_barang: text(r, 1)?.unwrap_or_default(),
@@ -215,7 +286,14 @@ pub fn standar_harga_search(db: &ArkasDb, year: i32, keyword: &str, limit: u32) 
 			})
 		})?
 		.collect::<Result<Vec<_>, _>>()?;
-	Ok(rows)
+	// Dipanggil di dalam kunci koneksi ARKAS, jadi tidak ada dua pembacaan sekaligus.
+	let katalog = Arc::new(KatalogBarang::new(barang));
+	let _ = db.katalog.set(katalog.clone());
+	Ok(katalog)
+}
+
+pub fn standar_harga_search(db: &ArkasDb, year: i32, keyword: &str, limit: u32) -> AppResult<Vec<StandarHarga>> {
+	Ok(katalog_barang(db)?.cari(year, keyword, limit as usize))
 }
 
 #[cfg(test)]
@@ -243,5 +321,28 @@ mod tests {
 		assert_eq!(active.len(), 2);
 		assert_eq!(active[0].id_anggaran, "1-102");
 		assert_eq!(active[1].id_anggaran, "5-0");
+	}
+
+	fn barang(nama: &str, kode: &str, tahun: Option<i64>) -> StandarHarga {
+		StandarHarga { kode_rekening: Some(kode.into()), nama_barang: nama.into(), satuan: None, harga: Some(1000), batas_bawah: None, batas_atas: None, tahun }
+	}
+
+	#[test]
+	fn katalog_cari_di_memori() {
+		let k = KatalogBarang::new(vec![
+			barang("Spidol Whiteboard", "5.1.02.01.01.0024", Some(2026)),
+			barang("Kertas HVS", "5.1.02.01.01.0026", Some(2027)),
+			barang("spidol permanen", "5.1.02.01.01.0024", Some(2027)),
+			barang("Spidol Lama", "5.1.02.01.01.0024", None),
+			barang("Pensil", "5.1.02.01.01.0024", Some(2025)),
+		]);
+		let nama = |v: Vec<StandarHarga>| v.into_iter().map(|b| b.nama_barang).collect::<Vec<_>>();
+		// Tahun anggaran didahulukan, lalu tahun lain terbaru, tahun kosong terakhir; huruf besar/kecil sama.
+		assert_eq!(nama(k.cari(2027, "SPIDOL", 200)), ["spidol permanen", "Spidol Whiteboard", "Spidol Lama"]);
+		assert_eq!(nama(k.cari(2027, "0026", 200)), ["Kertas HVS"]);
+		assert_eq!(k.cari(2027, "5.1.02", 2).len(), 2);
+		assert!(k.cari(2027, "  ", 200).is_empty());
+		// % dan _ dibaca apa adanya, bukan pola LIKE.
+		assert!(k.cari(2027, "%", 200).is_empty());
 	}
 }
