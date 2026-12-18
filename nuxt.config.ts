@@ -101,6 +101,8 @@ export default defineNuxtConfig({
 				"lucide:file-pen-line",
 				"lucide:user-round-check",
 				"lucide:search",
+				"lucide:send",
+				"lucide:file-text",
 				"lucide:settings",
 				"lucide:stamp",
 				"lucide:shopping-cart",

@@ -43,6 +43,10 @@ pub struct BookLine {
 	pub id_kas_nota: Option<String>,
 	/// Belanja (atau pajaknya) lewat SIPLah.
 	pub siplah: bool,
+	/// Volume, satuan, dan harga satuan belanja seperti tercatat di BKU ARKAS.
+	pub volume: Option<f64>,
+	pub satuan: Option<String>,
+	pub harga_satuan: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -380,6 +384,9 @@ pub fn build_book_with_manual(
 			is_tax,
 			id_kas_nota: r.id_kas_nota.clone().or_else(|| parent.and_then(|p| p.id_kas_nota.clone())),
 			siplah: r.is_siplah || parent.is_some_and(|p| p.is_siplah),
+			volume: r.volume,
+			satuan: r.satuan.clone(),
+			harga_satuan: r.harga_satuan,
 		});
 	}
 
@@ -462,6 +469,9 @@ fn merge_manual_tax(
 			is_tax: true,
 			id_kas_nota: None,
 			siplah: false,
+			volume: None,
+			satuan: None,
+			harga_satuan: None,
 		};
 		// Setelah baris ARKAS bertanggal sama.
 		let pos = lines.iter().position(|l| l.tanggal > m.tanggal).unwrap_or(lines.len());

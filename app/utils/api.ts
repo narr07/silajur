@@ -68,6 +68,9 @@ export interface BookLine {
 	isTax: boolean
 	idKasNota: string | null
 	siplah: boolean
+	volume: number | null
+	satuan: string | null
+	hargaSatuan: number | null
 }
 
 export interface MonthCheck {

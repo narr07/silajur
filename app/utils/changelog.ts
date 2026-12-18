@@ -9,6 +9,19 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.8.0",
+		tanggal: "2026-12-19",
+		judul: "Laporan Bulanan Dinas, saran rekening SI, dan surat rekening koran",
+		ringkasan: "Isian website Laporan Bulanan BOSP SD dihitung dari BKU ARKAS satu bulan dan tinggal disalin. Generator SI mengingat rekening penerima, dan surat permohonan rekening koran bisa dicetak langsung.",
+		perubahan: [
+			{ jenis: "baru", teks: "Laporan > Laporan Bulanan Dinas: realisasi BOSP Reguler/Kinerja (barang dan jasa, peralatan dan mesin 5.2.02, aset tetap lainnya 5.2.05), pajak per jenis (PPh 21/22/23, PPN, PB1, lainnya; dipungut dan disetor), saldo bank akhir bulan, serta saldo awal dan penerimaan untuk dicocokkan; klik angka untuk menyalin" },
+			{ jenis: "baru", teks: "Laporan Bulanan Dinas: rincian belanja modal per barang dengan sumber dana, jenis, kode barang dari kode rekening (5.2.02.AA.BB → 1.3.2.AA.BB, 5.2.05 → 1.3.5), uraian, volume, satuan, dan harga satuan; harga disesuaikan bila volume × harga di BKU tidak sama dengan jumlah belanja, dan total rincian dicek terhadap realisasi" },
+			{ jenis: "baru", teks: "Generator SI: kolom Atas Nama Rekening memberi saran dari penerima yang pernah diisi (semua tahun, termasuk draft lama); memilih nama mengisi bank dan nomor rekening otomatis" },
+			{ jenis: "baru", teks: "Generator > Permohonan Rekening Koran: surat ke bank (pemohon, nama dan nomor rekening, periode, keperluan) dengan isian awal dari Pengaturan; isian selain tanggal diingat untuk permohonan berikutnya" },
+			{ jenis: "ubah", teks: "Buku kas membawa volume, satuan, dan harga satuan belanja dari BKU ARKAS" }
+		]
+	},
+	{
 		versi: "0.7.0",
 		tanggal: "2026-12-11",
 		judul: "Impor RKAS dari Excel, susun bertahap, dan pagu per tahap",

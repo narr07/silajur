@@ -1,20 +1,12 @@
-### SiLajur 0.7.0 - Susun RKAS seperti kertas kerja Excel kecamatan
+### SiLajur 0.8.0 - Laporan Bulanan Dinas, saran rekening SI, dan surat rekening koran
 
-Kertas kerja RKAS dari Excel bisa langsung dijadikan draft, lalu disusun bertahap seperti di Excel: belanja modal, belanja rutin bulanan, lomba PMBK, dan kegiatan lainnya, sampai Tahap I dan Tahap II pas dengan pagu ARKAS. Dokumen pengesahan, rekap per semester, dan Formulir BOS K-1 bisa dicetak, dan pencarian barang jauh lebih cepat.
+Angka untuk website Laporan Bulanan BOSP SD kini disiapkan dari BKU ARKAS dan tinggal disalin. Generator SI mengingat rekening penerima, dan surat permohonan rekening koran bisa dicetak langsung.
 
 #### Baru:
-- **Impor RKAS dari Excel.** Di Penganggaran RKAS, tombol Impor Excel membaca kertas kerja RKAS: judul kegiatan, baris "Belanja ..." sebagai rekening, item, harga, dan volume per bulan. Kode kegiatan dan rekening dicocokkan otomatis; yang belum cocok dipilih sekali per kelompok. File Excel tidak diubah.
-- **Pagu dan keseimbangan tahap.** Pagu draft mengikuti anggaran di ARKAS (bisa diisi sendiri bila ARKAS belum punya anggaran tahun itu). Belanja Tahap I (Januari-Juni) dan Tahap II (Juli-Desember) dibandingkan dengan 50% pagu, lengkap dengan sisa atau kelebihannya.
-- **Volume dari jumlah siswa.** Isi siswa per kelas, lalu volume item bisa mengikuti jumlah siswa (misalnya sampul rapor = siswa kelas 1, fotokopi = seluruh siswa × 3). Rumus seperti =DATA!C23 di Excel ikut terbaca.
-- **Susun bertahap.** Tab baru di draft RKAS: Belanja modal, Rutin bulanan (listrik, internet, air, telepon, koran, honor, konsumsi KKG), Lomba PMBK, Kegiatan lainnya, dan Seimbangkan.
-- **Lomba PMBK.** Daftar cabang lomba per kelompok (FLSSN, MIPA, PAI, FTBI, OLTRAD, O2SN) diimpor dari lembar PMBK Excel atau diisi sendiri di Aturan Anggaran. Di draft, pilih cabang yang diikuti; biaya kegiatan, transport peserta, dan transport pendamping dibuat otomatis.
-- **Seimbangkan Tahap I dan II.** Usulan tambah atau kurangi volume item yang harganya kelipatan pas dari selisih, produk toko SIPLah terdaftar yang harganya kelipatan sisa (sisa Rp100.000, harga Rp10.000 → 10 buah), fotokopi (sisa ÷ harga per lembar), atau 1 paket penyeimbang.
-- **Cetak dokumen RKAS.** Lembar Pengesahan, Rekapitulasi RKAS per semester, dan Formulir BOS K-1, dari draft RKAS maupun Kertas Kerja ARKAS.
-- **Layar pembuka.** Saat aplikasi dibuka, ARKAS dihubungkan, data sekolah dimuat, dan katalog standar harga disiapkan dengan progres sampai 100%.
+- **Laporan Bulanan Dinas.** Menu Laporan > Laporan Bulanan Dinas menghitung isian website Laporan Bulanan BOSP SD untuk satu bulan: realisasi BOSP Reguler/Kinerja (barang dan jasa, peralatan dan mesin, aset tetap lainnya), pajak per jenis (dipungut dan disetor), saldo bank, serta saldo awal dan penerimaan untuk dicocokkan. Klik angka untuk menyalin, lalu tempel di website.
+- **Rincian belanja modal siap salin.** Tiap belanja 5.2.02/5.2.05 tampil dengan sumber dana, jenis, kode barang (ditebak dari kode rekening, mis. komputer → 1.3.2.10.01), uraian, volume, satuan, dan harga satuan, lengkap dengan cek total rincian terhadap realisasi.
+- **Saran rekening penerima di SI.** Ketik sebagian nama di kolom Atas Nama Rekening (mis. "kp"), pilih dari daftar penerima yang pernah diisi, dan bank serta nomor rekeningnya terisi otomatis. Penerima dari draft lama ikut terbaca.
+- **Permohonan Rekening Koran.** Menu Generator > Permohonan Rekening Koran mencetak surat ke bank untuk mencetak rekening koran per periode. Isian diambil dari Pengaturan dan diingat untuk permohonan berikutnya, cukup ganti tanggalnya.
 
-#### Perubahan:
-- **Cari Barang & Kode jauh lebih cepat.** Katalog standar harga (±80 ribu barang) dibaca sekali lalu dicari di memori: dari ±0,4 detik menjadi beberapa milidetik per pencarian.
-- Kode rekening di form item draft dipilih dari referensi rekening ARKAS dan bisa dicari dari nama.
-
-#### Perbaikan:
-- Realisasi: item yang volumenya sudah terbeli tercatat Lunas walau harganya berbeda; tertunda dihitung dari volume yang belum dibeli.
+#### Catatan:
+- NTPN tidak tercatat di ARKAS, jadi tetap disalin dari bukti setor.

@@ -54,7 +54,8 @@ export const menuGroups: MenuGroup[] = [
 			{ label: "Rekonsiliasi Bank", icon: "i-lucide-scale", to: "/laporan/rekon-bank", phase: 3, description: "Saldo bank BKU dibandingkan rekening koran per bulan." },
 			{ label: "Cetak SPTJM", icon: "i-lucide-stamp", to: "/laporan/sptjm", phase: 3, description: "Surat Pernyataan Tanggung Jawab Mutlak per semester atau bulan." },
 			{ label: "Laporan K7 / K7a", icon: "i-lucide-table", to: "/laporan/k7", phase: 5, description: "Rekap realisasi per standar nasional pendidikan." },
-			{ label: "Register Kas", icon: "i-lucide-coins", to: "/laporan/register-kas", phase: 3, description: "Hitung fisik uang, BA Pemeriksaan Kas, dan tutup kas." }
+			{ label: "Register Kas", icon: "i-lucide-coins", to: "/laporan/register-kas", phase: 3, description: "Hitung fisik uang, BA Pemeriksaan Kas, dan tutup kas." },
+			{ label: "Laporan Bulanan Dinas", icon: "i-lucide-send", to: "/laporan/dinas-bulanan", phase: 3, description: "Angka siap salin untuk website Laporan Bulanan BOSP SD: realisasi, pajak, saldo bank, dan rincian belanja modal." }
 		]
 	},
 	{
@@ -62,7 +63,8 @@ export const menuGroups: MenuGroup[] = [
 		pages: [
 			{ label: "Konsumsi Rapat", icon: "i-lucide-users-round", to: "/generator/rapat", phase: 6, description: "Surat Undangan, Daftar Hadir, Berita Acara, dan Notulen rapat dari belanja konsumsi di BKU." },
 			{ label: "SPPD / Transport", icon: "i-lucide-car", to: "/generator/sppd", phase: 6, description: "Surat Tugas, SPD, Kuitansi, Rincian Biaya, Pengeluaran Riil, dan Laporan dari belanja transport di BKU." },
-			{ label: "Standing Instruction (SI)", icon: "i-lucide-landmark", to: "/generator/si", phase: 6, description: "Surat pemindahbukuan / transfer bank untuk belanja non-SIPLah (mamin, fotokopi, penyedia lokal)." }
+			{ label: "Standing Instruction (SI)", icon: "i-lucide-landmark", to: "/generator/si", phase: 6, description: "Surat pemindahbukuan / transfer bank untuk belanja non-SIPLah (mamin, fotokopi, penyedia lokal)." },
+			{ label: "Permohonan Rekening Koran", icon: "i-lucide-file-text", to: "/generator/rekening-koran", phase: 6, description: "Surat ke bank untuk mencetak rekening koran per periode." }
 		]
 	},
 	{

@@ -284,11 +284,16 @@
 									</td>
 									<!-- Atas Nama Rekening -->
 									<td class="py-1.5 px-2.5 align-top">
-										<UInput
-											v-model="item.namaPenerima"
+										<UInputMenu
+											:model-value="item.namaPenerima"
+											mode="autocomplete"
+											:items="namaRekening"
+											:trailing-icon="false"
+											:content="{ hideWhenEmpty: true }"
 											size="xs"
-											placeholder="Contoh: KPRI KPR RAJAGALUH / Toko Mamin"
+											placeholder="Ketik nama, mis. KPR / Toko Mamin"
 											class="w-full font-medium"
+											@update:model-value="(v) => isiPenerima(item, String(v ?? ''))"
 										/>
 									</td>
 									<!-- Nama Bank -->
@@ -628,6 +633,34 @@
 		return `${str.charAt(0).toUpperCase() + str.slice(1)} rupiah`;
 	});
 
+	// Rekening tujuan yang pernah diisi (semua tahun), untuk saran nama penerima.
+	const KUNCI_REKENING = "generator.si.rekening";
+	const daftarRekening = ref<RekeningTujuan[]>([]);
+	const namaRekening = computed(() => daftarRekening.value.map((r) => r.nama));
+	const dariItems = (items: SiData["items"]): RekeningTujuan[] =>
+		items.map((it) => ({ nama: it.namaPenerima, bank: it.namaBank, noRekening: it.noRekening }));
+
+	const muatRekening = async () => {
+		const tersimpan = await api.settingsGet<RekeningTujuan[]>(KUNCI_REKENING).catch(() => null);
+		// Draft lama ikut dibaca supaya penerima yang pernah diketik langsung muncul.
+		daftarRekening.value = gabungRekeningTujuan(dariItems(daftarDraft.value.flatMap((d) => d.data.items ?? [])), tersimpan ?? []);
+	};
+
+	const simpanRekening = async () => {
+		daftarRekening.value = gabungRekeningTujuan(daftarRekening.value, dariItems(form.value.items));
+		await api.settingsSet(KUNCI_REKENING, daftarRekening.value);
+	};
+
+	/** Nama dipilih dari saran: bank & nomor rekening ikut terisi. */
+	const isiPenerima = (item: SiData["items"][number], nama: string) => {
+		item.namaPenerima = nama;
+		const r = cariRekeningTujuan(daftarRekening.value, nama);
+		if (r) {
+			item.namaBank = r.bank;
+			item.noRekening = r.noRekening;
+		}
+	};
+
 	// Tambah Baris Manual
 	const tambahBarisManual = () => {
 		form.value.items.push({
@@ -949,6 +982,7 @@
 			}
 
 			await api.settingsSet(storageKey.value, daftarDraft.value);
+			await simpanRekening();
 			toast.add({
 				title: "Draft Tersimpan",
 				description: "Data Standing Instruction berhasil disimpan ke database lokal Lajur.",
@@ -1001,12 +1035,14 @@
 	onMounted(async () => {
 		await loadDoc();
 		await muatDraft();
+		await muatRekening();
 		await muatArkas();
 	});
 
 	watch([year, connected], async () => {
 		await loadDoc();
 		await muatDraft();
+		await muatRekening();
 		await muatArkas();
 	});
 </script>
