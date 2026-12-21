@@ -50,6 +50,16 @@ describe("kategori belanja sesuai daftar kabupaten", () => {
 		expect(jenis({ uraian: "Transport perjalanan dinas ke Korwil" })).toBe("perjalanan");
 		expect(jenis({ uraian: "Pengadaan laptop", kode: "5.2.02.05.01.0002" })).toBe("modal");
 	});
+
+	test("modal ditentukan kode rekening 5.2, bukan kata di uraian atau nama rekening", () => {
+		// Paket SIPLah ATK berisi papan tulis di rekening 5.1 "Belanja Komponen-Komponen Peralatan".
+		const kode = "5.1.02.01.02.0003";
+		const atk = grup({ uraian: "papan tulis /white boar", kode, isSiplah: true });
+		expect(jenisBelanja(atk, { [kode]: "Belanja Komponen-Komponen Peralatan" })).toBe("barang-besar");
+		expect(jenis({ uraian: "Rak buku plastik" })).toBe("barang");
+		// Tanpa kode rekening sama sekali, nama barang masih dipakai untuk menebak.
+		expect(jenis({ uraian: "Pengadaan laptop", kode: "" })).toBe("modal");
+	});
 });
 
 describe("dokumen wajib per kategori", () => {

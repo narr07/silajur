@@ -287,7 +287,9 @@
 										<UInputMenu
 											:model-value="item.namaPenerima"
 											mode="autocomplete"
-											:items="namaRekening"
+											:items="saranRekening"
+											value-key="label"
+											open-on-focus
 											:trailing-icon="false"
 											:content="{ hideWhenEmpty: true }"
 											size="xs"
@@ -636,18 +638,18 @@
 	// Rekening tujuan yang pernah diisi (semua tahun), untuk saran nama penerima.
 	const KUNCI_REKENING = "generator.si.rekening";
 	const daftarRekening = ref<RekeningTujuan[]>([]);
-	const namaRekening = computed(() => daftarRekening.value.map((r) => r.nama));
-	const dariItems = (items: SiData["items"]): RekeningTujuan[] =>
-		items.map((it) => ({ nama: it.namaPenerima, bank: it.namaBank, noRekening: it.noRekening }));
+	const saranRekening = computed(() => daftarRekening.value.map((r) => ({ label: r.nama, description: `${r.bank} · ${r.noRekening}` })));
 
 	const muatRekening = async () => {
 		const tersimpan = await api.settingsGet<RekeningTujuan[]>(KUNCI_REKENING).catch(() => null);
 		// Draft lama ikut dibaca supaya penerima yang pernah diketik langsung muncul.
-		daftarRekening.value = gabungRekeningTujuan(dariItems(daftarDraft.value.flatMap((d) => d.data.items ?? [])), tersimpan ?? []);
+		const barisDraft = daftarDraft.value.flatMap((d) => d.data.items ?? []);
+		// VA SIPLah yang terlanjur tersimpan sebagai rekening tetap ikut dibuang.
+		daftarRekening.value = gabungRekeningTujuan(rekeningDariBaris(barisDraft), tersimpan ?? [], nomorVa([...barisDraft, ...form.value.items]));
 	};
 
 	const simpanRekening = async () => {
-		daftarRekening.value = gabungRekeningTujuan(daftarRekening.value, dariItems(form.value.items));
+		daftarRekening.value = gabungRekeningTujuan(daftarRekening.value, rekeningDariBaris(form.value.items), nomorVa(form.value.items));
 		await api.settingsSet(KUNCI_REKENING, daftarRekening.value);
 	};
 

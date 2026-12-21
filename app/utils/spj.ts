@@ -67,7 +67,9 @@ export function jenisBelanja(g: NotaGroup, rekeningNames: Record<string, string>
 	if (POLA_MATERAI.test(t)) return "materai";
 	if (POLA_LANGGANAN.test(t)) return "langganan";
 	if (POLA_MEDIA.test(t)) return "media";
-	if (kode.some((k) => k.startsWith("5.2")) || POLA_MODAL.test(t)) return "modal";
+	// Kode rekening menentukan: modal = 5.2. Nama barang hanya ditebak bila tak ada kode sama sekali
+	// (mis. "Komponen-Komponen Peralatan" 5.1 untuk papan tulis bukan modal).
+	if (kode.some((k) => k.startsWith("5.2")) || (!kode.some(Boolean) && POLA_MODAL.test(t))) return "modal";
 	if (!g.isSiplah && POLA_CETAKAN.test(t)) return "cetakan";
 	if (POLA_JASA.test(t) || kode.some((k) => k.startsWith("5.1.02.03"))) return "jasa";
 	return g.isSiplah || g.total > BATAS_PERSIAPAN ? "barang-besar" : "barang";

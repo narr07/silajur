@@ -1,7 +1,7 @@
 // Test daftar rekening tujuan SI (saran nama penerima).
 
 import { describe, expect, test } from "bun:test";
-import { cariRekeningTujuan, gabungRekeningTujuan } from "../app/utils/rekeningTujuan";
+import { cariRekeningTujuan, gabungRekeningTujuan, nomorVa, rekeningDariBaris } from "../app/utils/rekeningTujuan";
 
 describe("gabungRekeningTujuan", () => {
 	const lama = [
@@ -26,5 +26,25 @@ describe("gabungRekeningTujuan", () => {
 
 	test("cariRekeningTujuan hanya nama persis", () => {
 		expect(cariRekeningTujuan(lama, "KPRI")).toBeUndefined();
+	});
+});
+
+describe("VA SIPLah dari Impor Invoice PDF", () => {
+	const baris = [
+		{ id: "item-1", namaPenerima: "KPR RAJAGALUH", namaBank: "BJB", noRekening: "0101618528100" },
+		{ id: "invoice-1", namaPenerima: "LESTARI CATERING", namaBank: "BJB", noRekening: "1845000014058025" }
+	];
+
+	test("VA satu pesanan tidak disimpan sebagai rekening tetap", () => {
+		expect(rekeningDariBaris(baris).map((r) => r.nama)).toEqual(["KPR RAJAGALUH"]);
+	});
+
+	test("VA yang terlanjur tersimpan dibuang, rekening asli tetap", () => {
+		const tersimpan = [
+			{ nama: "LESTARI CATERING", bank: "BJB", noRekening: "1845000014058025" },
+			{ nama: "KPR RAJAGALUH", bank: "BJB", noRekening: "0101618528100" }
+		];
+		const r = gabungRekeningTujuan([], tersimpan, nomorVa(baris));
+		expect(r.map((x) => x.nama)).toEqual(["KPR RAJAGALUH"]);
 	});
 });
