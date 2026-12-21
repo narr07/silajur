@@ -1,12 +1,12 @@
-### SiLajur 0.8.0 - Laporan Bulanan Dinas, saran rekening SI, dan surat rekening koran
+### SiLajur 0.8.1 - Uraian RKAS mengikuti daftar ARKAS dan selalu terbaru
 
-Angka untuk website Laporan Bulanan BOSP SD kini disiapkan dari BKU ARKAS dan tinggal disalin. Generator SI mengingat rekening penerima, dan surat permohonan rekening koran bisa dicetak langsung.
+Uraian item RKAS kini dipilih dari daftar ARKAS tahun anggaran itu dan dicek dengan aturan yang sama seperti ARKAS. Data ARKAS yang berubah ikut terbaca otomatis tanpa membuat pencarian tertahan.
 
 #### Baru:
-- **Laporan Bulanan Dinas.** Menu Laporan > Laporan Bulanan Dinas menghitung isian website Laporan Bulanan BOSP SD untuk satu bulan: realisasi BOSP Reguler/Kinerja (barang dan jasa, peralatan dan mesin, aset tetap lainnya), pajak per jenis (dipungut dan disetor), saldo bank, serta saldo awal dan penerimaan untuk dicocokkan. Klik angka untuk menyalin, lalu tempel di website.
-- **Rincian belanja modal siap salin.** Tiap belanja 5.2.02/5.2.05 tampil dengan sumber dana, jenis, kode barang (ditebak dari kode rekening, mis. komputer → 1.3.2.10.01), uraian, volume, satuan, dan harga satuan, lengkap dengan cek total rincian terhadap realisasi.
-- **Saran rekening penerima di SI.** Ketik sebagian nama di kolom Atas Nama Rekening (mis. "kp"), pilih dari daftar penerima yang pernah diisi, dan bank serta nomor rekeningnya terisi otomatis. Penerima dari draft lama ikut terbaca.
-- **Permohonan Rekening Koran.** Menu Generator > Permohonan Rekening Koran mencetak surat ke bank untuk mencetak rekening koran per periode. Isian diambil dari Pengaturan dan diingat untuk permohonan berikutnya, cukup ganti tanggalnya.
+- **Pilih uraian dari daftar ARKAS.** Di draft RKAS, kolom Uraian memberi pilihan dari daftar uraian ARKAS untuk rekening item itu, lengkap dengan satuan dan batas harga.
+- **Cek dengan ARKAS.** Item yang uraiannya tidak ada di ARKAS atau harganya di atas batas ARKAS ditandai, dan bisa disaring dengan "Hanya yang perlu dicek dengan ARKAS".
 
-#### Catatan:
-- NTPN tidak tercatat di ARKAS, jadi tetap disalin dari bukti setor.
+#### Perubahan:
+- **Belanja modal sesuai aturan ARKAS.** Rekening belanja modal (5.2) yang tidak punya barang sendiri memakai semua barang berkode rekening kosong, misalnya buku per judul dan peralatan. Buku 2027 kini terbaca lengkap beserta batas harganya.
+- **Cari Barang hanya tahun anggaran.** Hasil 2024/2025 tidak muncul lagi. Ketik kode rekening lengkap untuk melihat persis pilihan uraian ARKAS; kode sebagian juga mencari kode barang.
+- **Selalu terbaru, tanpa tertahan.** Bila data ARKAS berubah (mis. daftar harga baru terunduh), SiLajur membacanya ulang di latar belakang. Selama itu pencarian tetap memakai data sebelumnya.

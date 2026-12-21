@@ -9,6 +9,19 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.8.1",
+		tanggal: "2026-12-21",
+		judul: "Uraian RKAS mengikuti daftar ARKAS dan selalu terbaru",
+		ringkasan: "Uraian item RKAS dipilih dari daftar ARKAS tahun anggaran itu dan dicek seperti di ARKAS. Cari Barang hanya menampilkan tahun anggaran, dan data ARKAS yang berubah ikut terbaca otomatis tanpa membuat pencarian tertahan.",
+		perubahan: [
+			{ jenis: "baru", teks: "Draft RKAS: kolom Uraian memberi pilihan dari daftar uraian ARKAS untuk rekening item itu, lengkap dengan satuan dan batas harga" },
+			{ jenis: "baru", teks: "Draft RKAS: item yang uraiannya tidak ada di ARKAS atau harganya di atas batas ARKAS ditandai, dan bisa disaring dengan \"Hanya yang perlu dicek dengan ARKAS\"" },
+			{ jenis: "ubah", teks: "Belanja modal (5.2) mengikuti aturan ARKAS: rekening yang tidak punya barang sendiri memakai semua barang berkode rekening kosong, misalnya buku per judul dan peralatan; buku 2027 kini terbaca lengkap" },
+			{ jenis: "ubah", teks: "Cari Barang hanya menampilkan daftar tahun anggaran yang dipilih, bukan 2024/2025; kode rekening lengkap menampilkan persis pilihan uraian ARKAS, kode sebagian juga mencari kode barang" },
+			{ jenis: "ubah", teks: "Data ARKAS yang berubah (mis. daftar harga baru terunduh) dibaca ulang otomatis di latar belakang; selama itu pencarian tetap memakai data sebelumnya sehingga tidak tertahan" }
+		]
+	},
+	{
 		versi: "0.8.0",
 		tanggal: "2026-12-19",
 		judul: "Laporan Bulanan Dinas, saran rekening SI, dan surat rekening koran",
