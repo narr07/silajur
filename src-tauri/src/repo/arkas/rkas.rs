@@ -53,6 +53,8 @@ pub struct StandarHarga {
 	pub batas_bawah: Option<i64>,
 	pub batas_atas: Option<i64>,
 	pub tahun: Option<i64>,
+	/// `id_barang` ARKAS; dicari juga, seperti kolom cari di ARKAS.
+	pub kode_barang: Option<String>,
 }
 
 fn text(row: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<Option<String>> {
@@ -193,6 +195,29 @@ pub fn rekening_names(db: &ArkasDb, year: i32) -> AppResult<HashMap<String, Stri
 	Ok(map)
 }
 
+/// Kegiatan yang bisa dipilih di ARKAS untuk tahun, sumber dana, dan jenjang sekolah ini.
+pub fn kegiatan_berlaku(db: &ArkasDb, year: i32, fund: i64) -> AppResult<HashMap<String, String>> {
+	let mut stmt = db.conn().prepare(
+		"SELECT id_kode, trim(uraian_kode) FROM ref_kode
+		 WHERE CAST(tahun AS INTEGER) = ?1 AND CAST(sumber_dana_id AS INTEGER) = ?2
+		   AND CAST(id_level_kode AS INTEGER) = 3 AND expired_date IS NULL
+		   AND CAST(bentuk_pendidikan_id AS INTEGER) =
+		       (SELECT CAST(bentuk_pendidikan_id AS INTEGER) FROM mst_sekolah LIMIT 1)",
+	)?;
+	let rows = stmt.query_map(params![year, fund], |r| Ok((r.get(0)?, r.get(1)?)))?;
+	Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Rekening yang masih berlaku di ARKAS untuk tahun ini.
+pub fn rekening_berlaku(db: &ArkasDb, year: i32) -> AppResult<HashMap<String, String>> {
+	let mut stmt = db.conn().prepare(
+		"SELECT kode_rekening, trim(rekening) FROM ref_rekening
+		 WHERE CAST(tahun AS INTEGER) = ?1 AND expired_date IS NULL",
+	)?;
+	let rows = stmt.query_map(params![year], |r| Ok((r.get(0)?, r.get(1)?)))?;
+	Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// Cari katalog standar harga (`ref_acuan_barang`) berdasarkan nama barang atau kode rekening.
 /// Teks semua baris digabung jadi satu (dipisah baris baru) supaya satu kata kunci cukup dicari
 /// sekali dengan `memchr::memmem` (cepat, juga di build dev).
@@ -235,10 +260,13 @@ pub struct KatalogBarang {
 
 impl KatalogBarang {
 	pub fn new(mut barang: Vec<StandarHarga>) -> Self {
+		// ARKAS tidak pernah menampilkan barang tanpa nama.
+		barang.retain(|b| !b.nama_barang.trim().is_empty());
 		// Tahun kosong di akhir (seperti ORDER BY tahun DESC di SQLite).
 		barang.sort_by(|a, b| b.tahun.cmp(&a.tahun).then_with(|| a.nama_barang.cmp(&b.nama_barang)));
 		let nama = TeksGabungan::new(barang.iter().map(|b| b.nama_barang.as_str()));
-		let kode = TeksGabungan::new(barang.iter().map(|b| b.kode_rekening.as_deref().unwrap_or_default()));
+		let kode = barang.iter().map(|b| format!("{} {}", b.kode_rekening.as_deref().unwrap_or_default(), b.kode_barang.as_deref().unwrap_or_default())).collect::<Vec<_>>();
+		let kode = TeksGabungan::new(kode.iter().map(String::as_str));
 		Self { barang, nama, kode }
 	}
 
@@ -247,19 +275,101 @@ impl KatalogBarang {
 	}
 
 	/// Nama barang atau kode rekening yang memuat kata kunci (tanpa beda huruf besar/kecil).
-	/// Barang tahun anggaran yang dicari didahulukan, lalu tahun lain dari yang terbaru.
+	/// Hanya daftar tahun yang dipakai untuk tahun anggaran itu (lihat `tahun_daftar`).
 	pub fn cari(&self, year: i32, keyword: &str, limit: usize) -> Vec<StandarHarga> {
 		let kata = keyword.trim().to_lowercase();
 		if kata.is_empty() || kata.contains('\n') || limit == 0 {
 			return Vec::new();
 		}
+		// Kode rekening lengkap: tampilkan persis pilihan uraian ARKAS untuk rekening itu.
+		if kata.split('.').count() == 6 && kata.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+			let mut u = self.uraian(year, &kata);
+			if !u.is_empty() {
+				u.truncate(limit);
+				return u;
+			}
+		}
 		let finder = memchr::memmem::Finder::new(kata.as_bytes());
 		let mut cocok = vec![false; self.barang.len()];
 		self.nama.tandai(&finder, &mut cocok);
 		self.kode.tandai(&finder, &mut cocok);
-		let tahun = Some(i64::from(year));
-		let pilih = |ini: bool| self.barang.iter().zip(&cocok).filter(move |(b, &c)| c && (b.tahun == tahun) == ini).map(|(b, _)| b);
-		pilih(true).chain(pilih(false)).take(limit).cloned().collect()
+		// Hanya daftar tahun yang dipakai ARKAS untuk tahun anggaran ini, bukan tahun-tahun lama.
+		let tahun = self.tahun_daftar(year);
+		self.barang.iter().zip(&cocok).filter(|(b, &c)| c && b.tahun == tahun).map(|(b, _)| b).take(limit).cloned().collect()
+	}
+
+	/// Tahun daftar uraian yang dipakai: tahun anggaran, atau tahun terbaru sebelumnya bila ARKAS
+	/// di komputer ini belum mengunduh daftar tahun itu.
+	pub fn tahun_daftar(&self, year: i32) -> Option<i64> {
+		self.barang.iter().find_map(|b| b.tahun.filter(|t| *t <= i64::from(year)))
+	}
+
+	/// Pilihan uraian ARKAS untuk satu rekening, dengan aturan yang sama seperti ARKAS: barang
+	/// berkode rekening itu; untuk belanja modal (5.2) yang tidak punya barang sendiri, semua
+	/// barang tahun itu yang kode rekeningnya kosong (buku, peralatan, dst.). Nama dan satuan yang
+	/// kembar digabung dengan batas harga tertinggi. Kosong = uraian diketik sendiri.
+	pub fn uraian(&self, year: i32, rekening: &str) -> Vec<StandarHarga> {
+		let Some(tahun) = self.tahun_daftar(year) else { return Vec::new() };
+		let setahun = || self.barang.iter().filter(move |b| b.tahun == Some(tahun));
+		let mut pilihan: Vec<&StandarHarga> = setahun().filter(|b| b.kode_rekening.as_deref() == Some(rekening)).collect();
+		if pilihan.is_empty() && rekening.starts_with("5.2") {
+			pilihan = setahun().filter(|b| b.kode_rekening.is_none()).collect();
+		}
+		let mut hasil: Vec<StandarHarga> = Vec::new();
+		let mut posisi: HashMap<(String, String), usize> = HashMap::new();
+		for b in pilihan {
+			let kunci = (rapi(&b.nama_barang), rapi(b.satuan.as_deref().unwrap_or_default()));
+			if let Some(&i) = posisi.get(&kunci) {
+				hasil[i].batas_atas = batas_longgar(hasil[i].batas_atas, b.batas_atas);
+			} else {
+				posisi.insert(kunci, hasil.len());
+				hasil.push(b.clone());
+			}
+		}
+		hasil
+	}
+}
+
+fn rapi(s: &str) -> String {
+	s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Batas tertinggi; 0 atau kosong berarti tanpa batas.
+fn batas_longgar(a: Option<i64>, b: Option<i64>) -> Option<i64> {
+	match (a.filter(|v| *v > 0), b.filter(|v| *v > 0)) {
+		(Some(x), Some(y)) => Some(x.max(y)),
+		_ => None,
+	}
+}
+
+/// Hasil pencocokan satu item draft dengan daftar uraian ARKAS.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum CekUraian {
+	/// Rekening tanpa daftar: uraian diketik sendiri di ARKAS.
+	Bebas,
+	Cocok,
+	Beda,
+	/// Nama dan satuan cocok, harga di atas acuan ARKAS. Bukan larangan: RKAS yang sudah disahkan
+	/// pun memuat harga di atas acuan.
+	Mahal { batas: i64 },
+}
+
+pub fn cek_uraian(daftar: &[StandarHarga], uraian: &str, satuan: Option<&str>, harga: i64) -> CekUraian {
+	if daftar.is_empty() {
+		return CekUraian::Bebas;
+	}
+	let nama = rapi(uraian);
+	let sama: Vec<_> = daftar.iter().filter(|b| rapi(&b.nama_barang) == nama).collect();
+	let satuan = rapi(satuan.unwrap_or_default());
+	let sesatuan: Vec<_> = sama.iter().copied().filter(|b| rapi(b.satuan.as_deref().unwrap_or_default()) == satuan).collect();
+	if sama.is_empty() {
+		return CekUraian::Beda;
+	}
+	// Satuan lain (pak dengan buah) tidak bisa dibandingkan harganya.
+	match sesatuan.iter().map(|b| b.batas_atas).reduce(batas_longgar).flatten() {
+		Some(batas) if batas > 0 && harga > batas => CekUraian::Mahal { batas },
+		_ => CekUraian::Cocok,
 	}
 }
 
@@ -269,7 +379,7 @@ pub fn katalog_barang(db: &ArkasDb) -> AppResult<Arc<KatalogBarang>> {
 		return Ok(k.clone());
 	}
 	let mut stmt = db.conn().prepare(
-		"SELECT kode_rekening, nama_barang, satuan, harga_barang, batas_bawah, batas_atas, CAST(tahun AS INTEGER)
+		"SELECT kode_rekening, nama_barang, satuan, harga_barang, batas_bawah, batas_atas, CAST(tahun AS INTEGER), id_barang
 		 FROM ref_acuan_barang
 		 WHERE expired_date IS NULL",
 	)?;
@@ -283,6 +393,7 @@ pub fn katalog_barang(db: &ArkasDb) -> AppResult<Arc<KatalogBarang>> {
 				batas_bawah: money(r, 4)?,
 				batas_atas: money(r, 5)?,
 				tahun: r.get(6)?,
+				kode_barang: text(r, 7)?,
 			})
 		})?
 		.collect::<Result<Vec<_>, _>>()?;
@@ -324,7 +435,7 @@ mod tests {
 	}
 
 	fn barang(nama: &str, kode: &str, tahun: Option<i64>) -> StandarHarga {
-		StandarHarga { kode_rekening: Some(kode.into()), nama_barang: nama.into(), satuan: None, harga: Some(1000), batas_bawah: None, batas_atas: None, tahun }
+		StandarHarga { kode_rekening: Some(kode.into()), nama_barang: nama.into(), satuan: None, harga: Some(1000), batas_bawah: None, batas_atas: None, tahun, kode_barang: None }
 	}
 
 	#[test]
@@ -337,12 +448,62 @@ mod tests {
 			barang("Pensil", "5.1.02.01.01.0024", Some(2025)),
 		]);
 		let nama = |v: Vec<StandarHarga>| v.into_iter().map(|b| b.nama_barang).collect::<Vec<_>>();
-		// Tahun anggaran didahulukan, lalu tahun lain terbaru, tahun kosong terakhir; huruf besar/kecil sama.
-		assert_eq!(nama(k.cari(2027, "SPIDOL", 200)), ["spidol permanen", "Spidol Whiteboard", "Spidol Lama"]);
+		// Hanya daftar tahun anggaran; huruf besar/kecil sama.
+		assert_eq!(nama(k.cari(2027, "SPIDOL", 200)), ["spidol permanen"]);
+		// Tahun yang belum diunduh ARKAS: pakai daftar terbaru sebelumnya.
+		assert_eq!(nama(k.cari(2028, "SPIDOL", 200)), ["spidol permanen"]);
+		assert_eq!(nama(k.cari(2026, "SPIDOL", 200)), ["Spidol Whiteboard"]);
 		assert_eq!(nama(k.cari(2027, "0026", 200)), ["Kertas HVS"]);
 		assert_eq!(k.cari(2027, "5.1.02", 2).len(), 2);
 		assert!(k.cari(2027, "  ", 200).is_empty());
 		// % dan _ dibaca apa adanya, bukan pola LIKE.
 		assert!(k.cari(2027, "%", 200).is_empty());
+	}
+
+	#[test]
+	fn uraian_modal_seperti_arkas() {
+		let modal = |nama: &str, id: &str| StandarHarga { kode_rekening: None, kode_barang: Some(id.into()), ..barang(nama, "", Some(2027)) };
+		let k = KatalogBarang::new(vec![
+			modal("ESPS MATEMATIKA SD/MI KLS.4/KM", "1.3.05.01.01.0006-1-5.2.05.01.01.00120"),
+			modal("PANGRUMAT BASA SUNDA KLS.4", "1.3.05.01.01.0005-1-5.2.05.01.01.00090"),
+			modal("", "1.3.05.01.01.0005-1-5.2.05.01.01.00091"),
+			barang("Kertas HVS", "5.1.02.01.01.0026", Some(2027)),
+		]);
+		// Rekening modal tanpa barang sendiri: semua barang berkode rekening kosong, apa pun kategorinya.
+		assert_eq!(k.uraian(2027, "5.2.05.01.01.0003").len(), 2);
+		assert_eq!(k.uraian(2027, "5.2.02.05.01.0001").len(), 2);
+		// Belanja barang tetap persis per rekening.
+		assert!(k.uraian(2027, "5.1.02.01.01.0024").is_empty());
+		// Cari kode rekening lengkap = daftar ARKAS; sebagian kode juga mencari id_barang.
+		assert_eq!(k.cari(2027, "5.2.05.01.01.0003", 200).len(), 2);
+		assert_eq!(k.cari(2027, "5.2.05.01.01", 200).len(), 2);
+		assert_eq!(k.cari(2027, "5.1.02.01.01.0026", 200).len(), 1);
+	}
+
+	#[test]
+	fn uraian_arkas_per_rekening() {
+		let b = |nama: &str, satuan: &str, atas: i64, tahun: i64| StandarHarga {
+			satuan: Some(satuan.into()),
+			batas_atas: Some(atas),
+			..barang(nama, "5.1.02.01.01.0025", Some(tahun))
+		};
+		let k = KatalogBarang::new(vec![
+			b("Kertas HVS F4", "Rim", 50_000, 2026),
+			b("Kertas HVS  f4", "rim", 57_500, 2026),
+			b("Kertas HVS F4", "Pak", 0, 2026),
+			b("Kertas Lama", "Rim", 10_000, 2025),
+			barang("Spidol", "5.1.02.01.01.0024", Some(2026)),
+		]);
+		// Daftar 2027 belum ada: pakai 2026, bukan campuran tahun; kembaran digabung.
+		assert_eq!(k.tahun_daftar(2027), Some(2026));
+		let d = k.uraian(2027, "5.1.02.01.01.0025");
+		assert_eq!(d.len(), 2);
+		assert_eq!(cek_uraian(&d, "kertas hvs f4", Some("Rim"), 57_500), CekUraian::Cocok);
+		assert_eq!(cek_uraian(&d, "Kertas HVS F4", Some("Rim"), 68_000), CekUraian::Mahal { batas: 57_500 });
+		// Batas 0 di ARKAS = tanpa batas.
+		assert_eq!(cek_uraian(&d, "Kertas HVS F4", Some("Pak"), 900_000), CekUraian::Cocok);
+		assert_eq!(cek_uraian(&d, "Kertas HVS F4", Some("Dus"), 900_000), CekUraian::Cocok);
+		assert_eq!(cek_uraian(&d, "Kertas F4", Some("Rim"), 1), CekUraian::Beda);
+		assert_eq!(cek_uraian(&k.uraian(2027, "5.1.02.02.01.0042"), "Servis", None, 1), CekUraian::Bebas);
 	}
 }

@@ -84,6 +84,23 @@ pub fn standar_harga_search(state: State<'_, AppState>, year: i32, keyword: Stri
 	state.with_arkas(|db| rkas::standar_harga_search(db, year, keyword, 200))
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UraianArkas {
+	/// Tahun daftar yang dipakai; bisa lebih lama dari tahun anggaran bila ARKAS belum mengunduhnya.
+	pub tahun: Option<i64>,
+	/// Kosong = rekening ini tidak punya daftar di ARKAS.
+	pub barang: Vec<StandarHarga>,
+}
+
+/// Pilihan uraian ARKAS untuk satu rekening belanja.
+#[tauri::command(async)]
+pub fn uraian_arkas(state: State<'_, AppState>, year: i32, rekening: String) -> AppResult<UraianArkas> {
+	let year = validate_year(year)?;
+	let katalog = state.with_arkas(rkas::katalog_barang)?;
+	Ok(UraianArkas { tahun: katalog.tahun_daftar(year), barang: katalog.uraian(year, rekening.trim()) })
+}
+
 /// Muat katalog standar harga ke memori lebih dulu (dipanggil saat halaman Cari Barang dibuka),
 /// supaya pencarian pertama tidak menunggu. Mengembalikan jumlah barang di katalog.
 #[tauri::command(async)]

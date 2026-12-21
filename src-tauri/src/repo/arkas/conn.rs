@@ -25,6 +25,17 @@ pub struct ArkasDb {
 	pub snapshot_path: Option<PathBuf>,
 	/// Katalog standar harga di memori (lihat `rkas::katalog_barang`); ikut hilang saat koneksi diganti.
 	pub(crate) katalog: OnceLock<Arc<KatalogBarang>>,
+	/// Untuk membuka koneksi baru saat file ARKAS berubah.
+	pub(crate) key: String,
+	/// Cap file ARKAS (+ WAL) saat koneksi ini dibuka.
+	cap: Cap,
+}
+
+/// Ukuran + waktu ubah file ARKAS dan file `-wal`-nya. Berubah sedikit pun = ARKAS menulis data.
+type Cap = (Option<(u64, std::time::SystemTime)>, Option<(u64, std::time::SystemTime)>);
+
+fn cap(path: &Path) -> Cap {
+	(stamp(path), stamp(&wal_path(path)))
 }
 
 /// Lokasi default database ARKAS: `%APPDATA%\Arkas\arkas.db`.
@@ -76,12 +87,15 @@ impl ArkasDb {
 			return Err(AppError::ArkasNoKey);
 		}
 
+		// Diambil sebelum membuka: perubahan selama membuka terdeteksi lagi nanti.
+		let cap = cap(path);
+		let baru = |conn, snapshot_path| Self { conn, source_path: path.to_path_buf(), snapshot_path, katalog: OnceLock::new(), key: key.to_string(), cap };
 		match open_readonly(path, key) {
-			Ok(conn) => Ok(Self { conn, source_path: path.to_path_buf(), snapshot_path: None, katalog: OnceLock::new() }),
+			Ok(conn) => Ok(baru(conn, None)),
 			Err(err) if err.sqlite_error_code() == Some(ErrorCode::CannotOpen) => {
 				let snapshot = Self::copy_to_temp(path)?;
 				let conn = open_readonly(&snapshot, key).map_err(map_open_error)?;
-				Ok(Self { conn, source_path: path.to_path_buf(), snapshot_path: Some(snapshot), katalog: OnceLock::new() })
+				Ok(baru(conn, Some(snapshot)))
 			}
 			Err(err) => Err(map_open_error(err)),
 		}
@@ -101,6 +115,11 @@ impl ArkasDb {
 
 	pub fn conn(&self) -> &Connection {
 		&self.conn
+	}
+
+	/// File ARKAS sudah ditulis sejak koneksi ini dibuka (data baru, mis. daftar harga terunduh).
+	pub fn berubah(&self) -> bool {
+		cap(&self.source_path) != self.cap
 	}
 }
 

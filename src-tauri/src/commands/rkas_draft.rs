@@ -11,6 +11,7 @@ use super::rkas::KertasKerja;
 use crate::error::{validate_year, AppError, AppResult};
 use crate::export::xlsx::add_table_sheet;
 use crate::repo::app::rkas_draft::{Draft, DraftItem};
+use crate::repo::arkas::rkas::{CekUraian, KatalogBarang};
 use crate::repo::arkas::{queries, rkas};
 use crate::services::rkas_excel::{self, LembarRkas};
 use crate::state::AppState;
@@ -118,6 +119,13 @@ pub struct DraftDetail {
 	pub parent: Option<Draft>,
 	pub kode_names: HashMap<String, String>,
 	pub rekening_names: HashMap<String, String>,
+	/// Kegiatan dan rekening yang bisa dipilih di ARKAS untuk tahun draft (kosong = tidak terbaca).
+	pub kegiatan_arkas: HashMap<String, String>,
+	pub rekening_arkas: HashMap<String, String>,
+	/// Hasil cek uraian dan harga tiap item (per id item) terhadap daftar ARKAS.
+	pub cek_uraian: HashMap<String, CekUraian>,
+	/// Tahun daftar uraian ARKAS yang dipakai untuk pengecekan.
+	pub tahun_uraian: Option<i64>,
 	pub fund_name: String,
 	/// Pagu anggaran sumber dana ini di ARKAS untuk tahun draft (None = belum ada anggarannya).
 	pub pagu_arkas: Option<PaguArkas>,
@@ -138,6 +146,22 @@ fn pagu_dari_anggaran(list: &[rkas::AnggaranInfo], fund: i64) -> Option<PaguArka
 	let aktif = rkas::active_anggaran(list).into_iter().find(|a| a.fund_id == fund);
 	let a = aktif.or_else(|| list.iter().filter(|a| a.fund_id == fund).max_by_key(|a| a.is_revisi))?;
 	(a.jumlah > 0).then_some(PaguArkas { jumlah: a.jumlah, disetujui: a.is_approve, revisi: a.is_revisi })
+}
+
+/// Cocokkan semua item berekening dengan daftar uraian ARKAS; daftar tiap rekening disusun sekali.
+fn cek_item(katalog: &KatalogBarang, tahun: i32, items: &[DraftItem]) -> HashMap<String, CekUraian> {
+	if katalog.tahun_daftar(tahun).is_none() {
+		return HashMap::new();
+	}
+	let mut daftar = HashMap::new();
+	items
+		.iter()
+		.filter_map(|it| {
+			let rekening = it.kode_rekening.as_deref()?;
+			let pilihan = daftar.entry(rekening).or_insert_with(|| katalog.uraian(tahun, rekening));
+			Some((it.id.clone(), rkas::cek_uraian(pilihan, &it.uraian, it.satuan.as_deref(), it.harga_satuan)))
+		})
+		.collect()
 }
 
 #[tauri::command(async)]
@@ -163,7 +187,24 @@ pub fn rkas_draft_detail(state: State<'_, AppState>, id: String) -> AppResult<Dr
 			))
 		})
 		.unwrap_or_default();
-	Ok(DraftDetail { draft, items, parent, kode_names, rekening_names, fund_name, pagu_arkas })
+	// Dibaca terpisah supaya draft tetap terbuka bila referensi ini tidak ada di versi ARKAS lain.
+	let kegiatan_arkas = state.with_arkas(|db| rkas::kegiatan_berlaku(db, draft.tahun, draft.sumber_dana)).unwrap_or_default();
+	let rekening_arkas = state.with_arkas(|db| rkas::rekening_berlaku(db, draft.tahun)).unwrap_or_default();
+	let (cek_uraian, tahun_uraian) =
+		state.with_arkas(rkas::katalog_barang).map(|k| (cek_item(&k, draft.tahun, &items), k.tahun_daftar(draft.tahun))).unwrap_or_default();
+	Ok(DraftDetail {
+		draft,
+		items,
+		parent,
+		kode_names,
+		rekening_names,
+		kegiatan_arkas,
+		rekening_arkas,
+		cek_uraian,
+		tahun_uraian,
+		fund_name,
+		pagu_arkas,
+	})
 }
 
 #[tauri::command(async)]

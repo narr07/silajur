@@ -777,3 +777,66 @@ fn real_arkas_ukur_cari_barang() {
 	}
 	assert_eq!(checksum(&path), before, "file ARKAS berubah");
 }
+
+/// Referensi penganggaran 2027 di ARKAS asli (hanya baca): kegiatan, rekening, dan daftar uraian.
+/// `cargo test real_arkas_referensi_rkas -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn real_arkas_referensi_rkas() {
+	use crate::repo::arkas::rkas as r;
+	let key = crate::secret::load_key().unwrap().expect("kunci belum tersimpan");
+	let path = crate::repo::arkas::default_path().unwrap();
+	let before = checksum(&path);
+	{
+		let db = ArkasDb::open(&path, &key).unwrap();
+		let k = r::katalog_barang(&db).unwrap();
+		for y in [2026, 2027] {
+			let kegiatan = r::kegiatan_berlaku(&db, y, 1).unwrap();
+			let rekening = r::rekening_berlaku(&db, y).unwrap();
+			println!("{y}: {} kegiatan, {} rekening, daftar uraian {:?}", kegiatan.len(), rekening.len(), k.tahun_daftar(y));
+			assert!(!kegiatan.is_empty() && !rekening.is_empty());
+		}
+		let t = std::time::Instant::now();
+		let mut hitung = std::collections::BTreeMap::new();
+		for it in r::rkas_items(&db, 2026).unwrap().iter().filter(|i| i.fund_id == 1) {
+			let d = k.uraian(2026, it.kode_rekening.as_deref().unwrap_or_default());
+			*hitung.entry(format!("{:?}", r::cek_uraian(&d, &it.uraian, it.satuan.as_deref(), it.harga_satuan)).split(' ').next().unwrap_or_default().to_string()).or_insert(0) += 1;
+		}
+		println!("cek RKAS 2026: {hitung:?}, {:?}", t.elapsed());
+	}
+	assert_eq!(checksum(&path), before, "file ARKAS berubah");
+}
+
+#[test]
+fn katalog_ikut_berubah_saat_arkas_menulis_tanpa_menunggu() {
+	use crate::repo::app::AppDb;
+	use crate::repo::arkas::rkas;
+	use crate::state::AppState;
+
+	let dir = tempfile::tempdir().unwrap();
+	let path = build_fixture(dir.path());
+	let tulis = |sql: &str| {
+		let c = Connection::open(&path).unwrap();
+		c.pragma_update(None, "key", KEY).unwrap();
+		c.execute_batch(sql).unwrap();
+	};
+	tulis(
+		"CREATE TABLE ref_acuan_barang (id_barang TEXT, kode_rekening TEXT, nama_barang TEXT, satuan TEXT,
+			harga_barang INTEGER, batas_bawah INTEGER, batas_atas INTEGER, tahun INTEGER, expired_date TEXT);
+		 INSERT INTO ref_acuan_barang VALUES ('A', '5.1.02.01.01.0026', 'Kertas HVS', 'Rim', 50000, 0, 57500, 2027, NULL);",
+	);
+	let state = AppState::new(AppDb::open_in_memory().unwrap(), dir.path().to_path_buf());
+	*state.arkas_guard() = Some(ArkasDb::open(&path, KEY).unwrap());
+	let jumlah = || state.with_arkas(|db| Ok(rkas::katalog_barang(db)?.jumlah())).unwrap();
+	assert_eq!(jumlah(), 1);
+
+	// ARKAS mengunduh barang baru: pencarian berikutnya tetap langsung dijawab dari katalog lama.
+	tulis("INSERT INTO ref_acuan_barang VALUES ('B', NULL, 'ESPS MATEMATIKA SD/MI KLS.4/KM', 'Eksemplar', 0, 0, 156000, 2027, NULL);");
+	assert_eq!(jumlah(), 1);
+	// Koneksi baru disiapkan di latar belakang, lalu ditukar.
+	let mulai = std::time::Instant::now();
+	while jumlah() != 2 {
+		assert!(mulai.elapsed().as_secs() < 10, "katalog tidak diperbarui");
+		std::thread::sleep(std::time::Duration::from_millis(50));
+	}
+}

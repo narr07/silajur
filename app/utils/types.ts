@@ -280,7 +280,17 @@ export interface StandarHarga {
 	batasBawah: number | null
 	batasAtas: number | null
 	tahun: number | null
+	/** `id_barang` ARKAS. */
+	kodeBarang: string | null
 }
+
+/** Pilihan uraian ARKAS untuk satu rekening; `barang` kosong = uraian diketik sendiri. */
+export interface UraianArkas {
+	tahun: number | null
+	barang: StandarHarga[]
+}
+
+export type CekUraian = { status: "bebas" | "cocok" | "beda" } | { status: "mahal", batas: number };
 
 export interface Dashboard {
 	year: number
@@ -341,6 +351,12 @@ export interface DraftDetail {
 	parent: Draft | null
 	kodeNames: Record<string, string>
 	rekeningNames: Record<string, string>
+	/** Kegiatan dan rekening yang bisa dipilih di ARKAS tahun draft; kosong bila tidak terbaca. */
+	kegiatanArkas: Record<string, string>
+	rekeningArkas: Record<string, string>
+	/** Hasil cek uraian dan harga per id item. */
+	cekUraian: Record<string, CekUraian>
+	tahunUraian: number | null
 	fundName: string
 	paguArkas: PaguArkas | null
 }

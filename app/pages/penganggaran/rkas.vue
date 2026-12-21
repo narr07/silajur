@@ -185,7 +185,13 @@
 					@tambah="tambahDariMatriks"
 				/>
 
-				<UInput v-if="tab === 'item'" v-model="search" icon="i-lucide-search" placeholder="Cari item..." class="w-72" />
+				<div v-if="tab === 'item'" class="flex flex-wrap items-center gap-x-4 gap-y-2">
+					<UInput v-model="search" icon="i-lucide-search" placeholder="Cari item..." class="w-72" />
+					<USwitch v-if="jumlahBermasalah || hanyaBermasalah" v-model="hanyaBermasalah" :label="`Hanya yang perlu dicek dengan ARKAS (${jumlahBermasalah})`" />
+					<p v-if="detail.tahunUraian && detail.tahunUraian !== detail.draft.tahun" class="text-xs text-muted">
+						Daftar uraian {{ detail.draft.tahun }} belum ada di ARKAS komputer ini, jadi dicek dengan daftar {{ detail.tahunUraian }}.
+					</p>
+				</div>
 
 				<UTable
 					v-if="tab === 'item'"
@@ -218,6 +224,9 @@
 						<p class="text-xs text-muted whitespace-normal">
 							{{ row.original.kodeKegiatan ? detail.kodeNames[row.original.kodeKegiatan] : "" }}
 						</p>
+						<UBadge v-if="masalahUraian(row.original)" color="warning" variant="subtle" size="sm" icon="i-lucide-triangle-alert" class="mt-1">
+							{{ masalahUraian(row.original) }}
+						</UBadge>
 					</template>
 					<template #aksi-cell="{ row }">
 						<UButton icon="i-lucide-pencil" size="xs" color="neutral" variant="ghost" aria-label="Ubah" @click="editItem(row.original)" />
@@ -381,9 +390,16 @@
 								@create="(v: string) => (itemForm.kodeRekening = v.trim() || null)"
 							/>
 						</UFormField>
-						<UFormField label="Uraian" class="sm:col-span-2">
-							<UInput v-model="itemForm.uraian" />
-						</UFormField>
+						<RkasPilihUraian
+							v-if="detail"
+							v-model="itemForm.uraian"
+							:tahun="detail.draft.tahun"
+							:rekening="itemForm.kodeRekening"
+							:satuan="itemForm.satuan"
+							:harga="itemForm.hargaSatuan"
+							class="sm:col-span-2"
+							@pilih="(b) => (itemForm.satuan = b.satuan)"
+						/>
 						<UFormField label="Satuan">
 							<UInput :model-value="itemForm.satuan ?? ''" @update:model-value="(v) => (itemForm.satuan = String(v) || null)" />
 						</UFormField>
@@ -538,9 +554,18 @@
 		{ id: "aksi", header: "", meta: { class: { th: "w-20", td: "whitespace-nowrap" } } }
 	];
 
+	/** Uraian di luar daftar ARKAS atau harga di atas acuannya; kosong = sesuai. */
+	const hanyaBermasalah = ref(false);
+	const masalahUraian = (it: DraftItem) => {
+		const cek = detail.value?.cekUraian[it.id];
+		if (cek?.status === "beda") return "Uraian tidak ada di daftar rekening ini";
+		return cek?.status === "mahal" ? `Di atas acuan harga ARKAS ${rupiah(cek.batas)}` : "";
+	};
+	const jumlahBermasalah = computed(() => (detail.value?.items ?? []).filter(masalahUraian).length);
+
 	const filteredItems = computed(() => {
 		const q = search.value.trim().toLowerCase();
-		const items = detail.value?.items ?? [];
+		const items = (detail.value?.items ?? []).filter((i) => !hanyaBermasalah.value || masalahUraian(i));
 		return q ? items.filter((i) => [i.uraian, i.kodeRekening, i.kodeKegiatan].some((v) => v?.toLowerCase().includes(q))) : items;
 	});
 
@@ -656,14 +681,16 @@
 	const itemOpen = ref(false);
 	const emptyItem = (): DraftItem => ({ id: "", urutan: 0, kodeKegiatan: null, kodeRekening: null, uraian: "", satuan: null, hargaSatuan: 0, volumeBulan: Array.from<number>({ length: 12 }).fill(0), sumberIdRapbs: null, rumusVolume: null });
 	const itemForm = reactive<DraftItem>(emptyItem());
-	/** Pilihan kode kegiatan: referensi nasional + daftar paket impor + kode ARKAS tahun draft. */
+	/** Pilihan kode kegiatan: yang berlaku di ARKAS; referensi paket hanya bila ARKAS tidak terbaca. */
 	const opsiKodeKegiatan = computed(() => {
-		const opsi = kodeGabungan(paketAturan.value.filter((p) => p.aktif)).map((k) => {
+		const arkas = detail.value?.kegiatanArkas ?? {};
+		const dariArkas = Object.keys(arkas).length > 0;
+		const opsi = kodeGabungan(paketAturan.value.filter((p) => p.aktif)).filter((k) => !dariArkas || arkas[k.kode]).map((k) => {
 			const pilihan = k.paket.filter((p) => p.wajib).map((p) => p.nama);
-			return { label: k.kode, value: k.kode, description: `${pilihan.length ? `★ ${pilihan.join(", ")} · ` : ""}${k.uraian}` };
+			return { label: k.kode, value: k.kode, description: `${pilihan.length ? `★ ${pilihan.join(", ")} · ` : ""}${arkas[k.kode] ?? k.uraian}` };
 		});
 		const ada = new Set(opsi.map((o) => o.value));
-		for (const [kode, nama] of Object.entries(detail.value?.kodeNames ?? {})) {
+		for (const [kode, nama] of Object.entries(dariArkas ? arkas : detail.value?.kodeNames ?? {})) {
 			if (kode.split(".").filter(Boolean).length === 3 && !ada.has(kode)) {
 				opsi.push({ label: kode, value: kode, description: `ARKAS · ${nama}` });
 				ada.add(kode);
@@ -675,7 +702,8 @@
 	});
 	/** Pilihan rekening belanja dari referensi ARKAS tahun draft. */
 	const opsiRekening = computed(() => {
-		const opsi = refRekening(detail.value?.rekeningNames ?? {}).map((r) => ({ label: r.kode, value: r.kode, description: r.uraian }));
+		const berlaku = detail.value?.rekeningArkas ?? {};
+		const opsi = refRekening(Object.keys(berlaku).length ? berlaku : detail.value?.rekeningNames ?? {}).map((r) => ({ label: r.kode, value: r.kode, description: r.uraian }));
 		const kini = itemForm.kodeRekening;
 		if (kini && !opsi.some((o) => o.value === kini)) opsi.unshift({ label: kini, value: kini, description: "Isian sendiri" });
 		return opsi;

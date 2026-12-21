@@ -421,6 +421,7 @@ export const api = {
 	standarHargaSearch: (year: number, keyword: string) => call<StandarHarga[]>("standar_harga_search", { year, keyword }),
 	/** Muat katalog standar harga ke memori supaya pencarian pertama tidak menunggu. */
 	standarHargaSiapkan: () => call<number>("standar_harga_siapkan"),
+	uraianArkas: (year: number, rekening: string) => call<UraianArkas>("uraian_arkas", { year, rekening }),
 	dashboard: (year: number, fund: number | null) => call<Dashboard>("dashboard", { year, fund }),
 	rkasDraftList: (year: number) => call<Draft[]>("rkas_draft_list", { year }),
 	/** `sumberTahun`: tahun RKAS ARKAS yang disalin (bawaan = `year`), mis. RKAS 2026 sebagai dasar draft 2027. */

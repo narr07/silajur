@@ -79,6 +79,13 @@
 							>
 								{{ row.original.kodeRekening }}
 							</UButton>
+							<span
+								v-else
+								class="text-xs text-muted"
+								:title="`Kode rekening kosong di ARKAS: muncul di semua rekening belanja modal (5.2). Kode barang ${row.original.kodeBarang ?? '-'}`"
+							>
+								Semua belanja modal (5.2)
+							</span>
 						</template>
 					</UTable>
 				</UContextMenu>

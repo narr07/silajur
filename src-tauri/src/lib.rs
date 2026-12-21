@@ -104,6 +104,7 @@ pub fn run() {
 			commands::rkas::realisasi,
 			commands::rkas::standar_harga_search,
 			commands::rkas::standar_harga_siapkan,
+			commands::rkas::uraian_arkas,
 			commands::rkas::dashboard,
 			commands::backup::backup_create,
 			commands::backup::backup_inspect,
