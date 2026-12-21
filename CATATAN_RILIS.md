@@ -1,12 +1,10 @@
-### SiLajur 0.8.1 - Uraian RKAS mengikuti daftar ARKAS dan selalu terbaru
+### SiLajur 0.8.2 - Perbaikan jenis belanja SPJ dan rekening penerima SI
 
-Uraian item RKAS kini dipilih dari daftar ARKAS tahun anggaran itu dan dicek dengan aturan yang sama seperti ARKAS. Data ARKAS yang berubah ikut terbaca otomatis tanpa membuat pencarian tertahan.
+Paket belanja barang tidak lagi salah dianggap belanja modal, dan rekening penerima SI kini lebih mudah dipilih tanpa ikut menyimpan VA SIPLah.
 
-#### Baru:
-- **Pilih uraian dari daftar ARKAS.** Di draft RKAS, kolom Uraian memberi pilihan dari daftar uraian ARKAS untuk rekening item itu, lengkap dengan satuan dan batas harga.
-- **Cek dengan ARKAS.** Item yang uraiannya tidak ada di ARKAS atau harganya di atas batas ARKAS ditandai, dan bisa disaring dengan "Hanya yang perlu dicek dengan ARKAS".
+#### Perbaikan:
+- **Jenis belanja di Kelengkapan SPJ.** Belanja modal kini ditentukan dari kode rekening 5.2. Paket 5.1 yang memuat kata seperti "peralatan", "rak", atau "printer" (mis. papan tulis di rekening Komponen-Komponen Peralatan) masuk belanja barang dengan daftar dokumen yang sesuai.
+- **VA SIPLah tidak jadi rekening tetap.** Virtual Account dari Impor Invoice PDF hanya berlaku untuk satu pesanan, jadi tidak lagi disimpan sebagai rekening penerima. VA yang terlanjur tersimpan dibuang otomatis.
 
 #### Perubahan:
-- **Belanja modal sesuai aturan ARKAS.** Rekening belanja modal (5.2) yang tidak punya barang sendiri memakai semua barang berkode rekening kosong, misalnya buku per judul dan peralatan. Buku 2027 kini terbaca lengkap beserta batas harganya.
-- **Cari Barang hanya tahun anggaran.** Hasil 2024/2025 tidak muncul lagi. Ketik kode rekening lengkap untuk melihat persis pilihan uraian ARKAS; kode sebagian juga mencari kode barang.
-- **Selalu terbaru, tanpa tertahan.** Bila data ARKAS berubah (mis. daftar harga baru terunduh), SiLajur membacanya ulang di latar belakang. Selama itu pencarian tetap memakai data sebelumnya.
+- **Pilih penerima SI lebih cepat.** Klik kolom Atas Nama Rekening, daftar penerima yang pernah diisi langsung muncul lengkap dengan bank dan nomor rekeningnya. Pilih nama, bank dan nomor rekening terisi sendiri.

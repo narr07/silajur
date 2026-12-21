@@ -9,6 +9,17 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.8.2",
+		tanggal: "2026-12-21",
+		judul: "Perbaikan jenis belanja SPJ dan rekening penerima SI",
+		ringkasan: "Paket belanja barang tidak lagi salah dianggap belanja modal di Kelengkapan SPJ. Di Generator SI, penerima yang pernah diisi langsung bisa dipilih beserta rekeningnya, dan VA SIPLah tidak lagi tersimpan sebagai rekening tetap.",
+		perubahan: [
+			{ jenis: "perbaikan", teks: "Kelengkapan SPJ: belanja modal ditentukan dari kode rekening 5.2; paket 5.1 yang memuat kata seperti \"peralatan\", \"rak\", atau \"printer\" (mis. papan tulis di rekening Komponen-Komponen Peralatan) kini masuk belanja barang dengan dokumen yang sesuai" },
+			{ jenis: "ubah", teks: "Generator SI: daftar penerima terbuka saat kolom Atas Nama Rekening diklik, lengkap dengan bank dan nomor rekening; memilih nama mengisi bank dan nomor rekening" },
+			{ jenis: "perbaikan", teks: "Generator SI: Virtual Account SIPLah dari Impor Invoice PDF tidak lagi disimpan sebagai rekening tetap penerima (VA hanya berlaku untuk satu pesanan); VA yang terlanjur tersimpan dibuang otomatis" }
+		]
+	},
+	{
 		versi: "0.8.1",
 		tanggal: "2026-12-21",
 		judul: "Uraian RKAS mengikuti daftar ARKAS dan selalu terbaru",
