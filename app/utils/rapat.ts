@@ -145,100 +145,6 @@ export const ringkasItem = (i: NotaItem) => [i.volume ? angka(i.volume) : "", i.
 
 const AWALAN_RAPAT = /^rapat\b/i;
 
-type IsiTopik = Pick<RapatData, "arahan" | "pembahasan"> & { keputusan: string[] };
-
-/** Isi notulen per jenis rapat, dipilih dari kata kunci di judul. Yang pertama cocok dipakai. */
-const TOPIK: (IsiTopik & { cocok: RegExp })[] = [
-	{
-		cocok: /rkas|anggaran|rencana kegiatan/i,
-		arahan: "Pimpinan rapat menyampaikan pagu dana BOSP yang diterima sekolah dan menekankan agar penyusunan anggaran mengacu pada rapor pendidikan, kebutuhan prioritas sekolah, serta petunjuk teknis yang berlaku.",
-		pembahasan: "Peserta menyampaikan usulan kebutuhan tiap kelas dan bidang, menentukan skala prioritas kegiatan, lalu menyesuaikannya dengan pagu anggaran yang tersedia.",
-		keputusan: [
-			"Rencana kegiatan dan anggaran disusun berdasarkan prioritas kebutuhan sekolah dan disesuaikan dengan pagu dana BOSP.",
-			"Usulan kebutuhan yang belum tertampung dicatat untuk dipertimbangkan pada perubahan anggaran berikutnya.",
-			"Tim BOSP sekolah menuangkan hasil rapat ke dalam aplikasi ARKAS."
-		]
-	},
-	{
-		cocok: /evaluasi|realisasi|laporan|pertanggungjawaban|spj|monitoring/i,
-		arahan: "Pimpinan rapat menyampaikan pentingnya keterbukaan dan ketertiban administrasi dalam penggunaan dana BOSP.",
-		pembahasan: "Bendahara memaparkan realisasi penerimaan dan penggunaan dana pada periode berjalan. Peserta mencermati kegiatan yang sudah dan belum terlaksana beserta kendalanya.",
-		keputusan: [
-			"Laporan realisasi penggunaan dana BOSP periode berjalan diterima oleh peserta rapat.",
-			"Kegiatan yang belum terlaksana dijadwalkan ulang pada periode berikutnya.",
-			"Bukti pengeluaran dilengkapi dan diarsipkan sesuai ketentuan."
-		]
-	},
-	{
-		cocok: /pembagian tugas|awal tahun|tahun ajaran|tahun pelajaran|program kerja|kurikulum/i,
-		arahan: "Pimpinan rapat menyampaikan arah program sekolah dan mengajak seluruh guru menyiapkan pembelajaran dengan baik.",
-		pembahasan: "Peserta membahas pembagian tugas mengajar dan tugas tambahan, kalender pendidikan, jadwal pelajaran, serta kesiapan perangkat pembelajaran.",
-		keputusan: [
-			"Pembagian tugas mengajar dan tugas tambahan ditetapkan sesuai hasil musyawarah.",
-			"Setiap guru menyiapkan perangkat pembelajaran sebelum kegiatan belajar dimulai.",
-			"Kalender pendidikan dan jadwal pelajaran diberlakukan sesuai kesepakatan rapat."
-		]
-	},
-	{
-		cocok: /asesmen|ujian|penilaian|sumatif|ulangan/i,
-		arahan: "Pimpinan rapat menekankan agar penilaian dilaksanakan dengan jujur, tertib, dan sesuai jadwal.",
-		pembahasan: "Peserta membahas jadwal pelaksanaan, pembagian tugas panitia dan pengawas, penyusunan dan penggandaan naskah soal, serta tata tertib pelaksanaan.",
-		keputusan: [
-			"Jadwal pelaksanaan dan susunan panitia ditetapkan sesuai hasil rapat.",
-			"Guru menyerahkan naskah soal dan kisi-kisi kepada panitia sesuai tenggat yang disepakati.",
-			"Hasil penilaian diolah dan dilaporkan kepada orang tua/wali murid."
-		]
-	},
-	{
-		cocok: /kenaikan kelas|kelulusan|rapor/i,
-		arahan: "Pimpinan rapat meminta agar keputusan diambil secara objektif berdasarkan data nilai, kehadiran, dan sikap murid.",
-		pembahasan: "Wali kelas memaparkan rekap nilai, kehadiran, dan catatan perkembangan murid. Peserta membahas murid yang memerlukan pertimbangan khusus.",
-		keputusan: [
-			"Hasil rapat ditetapkan berdasarkan kriteria yang berlaku di sekolah.",
-			"Wali kelas menyelesaikan pengisian rapor sesuai jadwal.",
-			"Hasil keputusan disampaikan kepada orang tua/wali murid saat pembagian rapor."
-		]
-	},
-	{
-		cocok: /ppdb|spmb|penerimaan (?:peserta didik|murid|siswa)/i,
-		arahan: "Pimpinan rapat menekankan agar penerimaan murid baru berjalan objektif, transparan, dan sesuai ketentuan dinas pendidikan.",
-		pembahasan: "Peserta membahas daya tampung, jadwal dan jalur pendaftaran, susunan panitia, serta sosialisasi kepada masyarakat.",
-		keputusan: [
-			"Susunan panitia dan jadwal penerimaan murid baru ditetapkan sesuai hasil rapat.",
-			"Daya tampung disesuaikan dengan jumlah rombongan belajar dan ruang kelas yang tersedia.",
-			"Sosialisasi dilakukan melalui papan informasi sekolah dan pertemuan dengan masyarakat."
-		]
-	},
-	{
-		cocok: /komite|orang tua|wali murid/i,
-		arahan: "Pimpinan rapat menyampaikan program sekolah dan mengajak orang tua serta komite mendukung kegiatan belajar murid.",
-		pembahasan: "Sekolah memaparkan program dan kebutuhan sekolah. Komite dan orang tua menyampaikan masukan serta bentuk dukungan yang dapat diberikan.",
-		keputusan: [
-			"Komite dan orang tua mendukung pelaksanaan program sekolah.",
-			"Masukan dari komite dan orang tua ditampung sebagai bahan perbaikan layanan sekolah.",
-			"Komunikasi antara sekolah dan orang tua dilanjutkan melalui wali kelas."
-		]
-	}
-];
-
-/** Kolom yang isinya mengikuti judul rapat selama belum diubah manual. */
-export const KOLOM_ISI = ["agenda", "arahan", "pembahasan", "keputusan"] as const;
-
-/** Agenda dan isi notulen dari judul rapat: memakai topik yang cocok, atau kalimat umum. */
-export const isiRapat = (namaKegiatan: string): Pick<RapatData, typeof KOLOM_ISI[number]> => {
-	const topik = namaKegiatan.trim().replace(AWALAN_RAPAT, "").trim() || "kegiatan sekolah";
-	const isi: IsiTopik = TOPIK.find((t) => t.cocok.test(topik)) ?? {
-		arahan: `Pimpinan rapat menyampaikan maksud dan tujuan rapat ${topik} serta mengajak seluruh peserta berperan aktif dalam pembahasan.`,
-		pembahasan: `Peserta membahas rencana, pembagian tugas, jadwal, dan kebutuhan yang berkaitan dengan ${topik}.`,
-		keputusan: [
-			`Peserta rapat menyepakati hasil pembahasan ${topik}.`,
-			"Pelaksanaan kegiatan berpedoman pada petunjuk teknis pengelolaan dana BOSP yang berlaku.",
-			"Hasil rapat ditindaklanjuti oleh masing-masing penanggung jawab sesuai tugasnya."
-		]
-	};
-	return { agenda: `Pembahasan ${topik}`, arahan: isi.arahan, pembahasan: isi.pembahasan, keputusan: isi.keputusan.join("\n") };
-};
-
 /** "Penyusunan RKAS" -> "Rapat Penyusunan RKAS"; kosong bila tidak ada isinya selain kata "rapat". */
 const judulRapat = (teks: string) => {
 	const inti = maksudDariUraian(teks).replace(AWALAN_RAPAT, "").trim();
@@ -249,12 +155,12 @@ const judulRapat = (teks: string) => {
  * Pilihan judul rapat untuk satu belanja, yang paling khusus lebih dulu: uraian BKU, uraian item,
  * lalu nama kegiatan RKAS (sering sama untuk banyak belanja, jadi hanya cadangan).
  */
-export const saranJudul = (g: NotaGroup, namaKegiatan?: string | null) =>
+export const saranJudul = (g: Pick<NotaGroup, "uraian" | "items">, namaKegiatan?: string | null) =>
 	[...new Set([g.uraian, ...g.items.map((i) => i.uraian), namaKegiatan ?? ""].map(judulRapat).filter(Boolean))];
 
 /** Isian awal dokumen rapat dari satu belanja di BKU. */
 export const rapatBawaan = (
-	g: NotaGroup,
+	g: Pick<NotaGroup, "tanggal" | "uraian" | "items">,
 	ctx: { namaKegiatan?: string | null, pejabat?: Pengaturan["pejabat"] | null, guru: Guru[] }
 ): RapatData => {
 	const tanggal = g.tanggal.slice(0, 10);
@@ -270,7 +176,6 @@ export const rapatBawaan = (
 		nomorSurat: "",
 		lampiran: "-",
 		tanggalSurat: geserTanggal(tanggal, -3),
-		kepada: "Bapak/Ibu Dewan Guru dan Tenaga Kependidikan",
 		peserta: ctx.guru.map((x) => x.id),
 		barisKosong: 0,
 		nomorBa: "",

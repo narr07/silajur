@@ -150,6 +150,14 @@ export interface StatusGoogle {
 	terhubung: boolean
 	email: string
 	nama: string
+	/** Build ini bisa memilih Agenda yang dibagikan operator (Google Picker). */
+	bisaPilih: boolean
+}
+
+/** Agenda Surat milik akun sekolah yang dibagikan operator dan dipilih lewat Google Picker. */
+export interface BerkasDipilih {
+	id: string
+	nama: string
 }
 
 /** JSON Agenda Surat dari Drive beserta versinya (deteksi perubahan dari komputer/aplikasi lain). */
@@ -495,9 +503,12 @@ export const api = {
 	googleMasuk: () => call<StatusGoogle>("google_masuk"),
 	googleBatalMasuk: () => call<void>("google_batal_masuk"),
 	googlePutus: () => call<StatusGoogle>("google_putus"),
-	agendaAmbil: (npsn: string) => call<HasilAgendaDrive | null>("agenda_ambil", { npsn }),
-	agendaKirim: (npsn: string, data: unknown, versiDasar: string, paksa = false) => call<InfoBerkasDrive>("agenda_kirim", { npsn, data, versiDasar, paksa }),
-	agendaBukaFolder: () => call<void>("agenda_buka_folder"),
+	/** `berkas` = ID Agenda yang dibagikan operator; kosong = Agenda di Drive akun yang login. */
+	agendaAmbil: (npsn: string, berkas: string | null = null) => call<HasilAgendaDrive | null>("agenda_ambil", { npsn, berkas }),
+	agendaKirim: (npsn: string, data: unknown, versiDasar: string, paksa = false, berkas: string | null = null) => call<InfoBerkasDrive>("agenda_kirim", { npsn, data, versiDasar, paksa, berkas }),
+	/** Buka Google Picker di browser untuk memilih Agenda yang dibagikan operator (maks. 5 menit). */
+	agendaPilih: (npsn: string) => call<BerkasDipilih>("agenda_pilih", { npsn }),
+	agendaBukaFolder: (berkas: string | null = null) => call<void>("agenda_buka_folder", { berkas }),
 	backupCreate: (path: string) => call<BackupInfo>("backup_create", { path }),
 	backupInspect: (path: string) => call<BackupInfo>("backup_inspect", { path }),
 	backupRestore: (path: string) => call<BackupInfo>("backup_restore", { path }),

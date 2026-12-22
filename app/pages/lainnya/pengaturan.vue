@@ -15,196 +15,218 @@
 				description="Kolom bertanda ARKAS mengikuti data ARKAS terbaru. Yang diubah manual disimpan di Lajur; data ARKAS tidak diubah."
 			/>
 
-			<UCard>
-				<template #header>
-					<p class="font-medium">
-						Pejabat penandatangan
-					</p>
-				</template>
-				<div class="grid sm:grid-cols-2 gap-4">
-					<UFormField v-for="f in pejabatFields" :key="f.key" :label="f.label">
-						<template #hint>
-							<SumberIsian :sumber="sumber('pejabat', f.key)" @reset="resetKe('pejabat', f.key)" />
-						</template>
-						<InputTanggal v-if="f.tanggal" v-model="form.pejabat[f.key]" format="panjang" />
-						<UInput v-else v-model="form.pejabat[f.key]" :placeholder="f.hint" :inputmode="f.key.startsWith('nip') ? 'numeric' : undefined" />
-					</UFormField>
-				</div>
-			</UCard>
-
-			<UCard>
-				<template #header>
-					<p class="font-medium">
-						Kop surat
-					</p>
-				</template>
-				<p class="text-xs text-muted mb-2">
-					Pratinjau kop (dipakai di SP, Bukti Pengeluaran, SPTJM, BA, dan template berkop sekolah):
-				</p>
-				<div class="border border-default bg-white text-black p-4 mb-4 overflow-x-auto">
-					<div class="min-w-[170mm]">
-						<PrintKopSurat :kop="previewKop" />
-					</div>
-				</div>
-				<div class="grid sm:grid-cols-[1fr_auto_auto] gap-4 items-start">
-					<div class="grid gap-3">
-						<UFormField v-for="f in kopFields" :key="f.key" :label="f.label">
-							<template #hint>
-								<SumberIsian :sumber="sumber('kop', f.key)" @reset="resetKe('kop', f.key)" />
+			<UTabs :items="tabItems" :unmount-on-hide="false" variant="link" class="w-full">
+				<template #sekolah>
+					<div class="space-y-6 pt-4">
+						<UCard>
+							<template #header>
+								<p class="font-medium">
+									Pejabat penandatangan
+								</p>
 							</template>
-							<UInput v-model="form.kop[f.key]" :placeholder="f.hint" />
-						</UFormField>
-					</div>
-					<UFormField v-for="side in logoSides" :key="side.key" :label="side.label" :hint="side.hint">
-						<div class="flex flex-col items-center gap-2">
-							<div class="size-28 border-2 border-dashed border-default flex items-center justify-center bg-white">
-								<img v-if="form.kop[side.key]" :src="form.kop[side.key]" alt="" class="max-w-full max-h-full object-contain">
-								<span v-else class="text-xs text-muted text-center px-2">Persegi 1:1, otomatis diratakan tengah</span>
+							<div class="grid sm:grid-cols-2 gap-4">
+								<UFormField v-for="f in pejabatFields" :key="f.key" :label="f.label">
+									<template #hint>
+										<SumberIsian :sumber="sumber('pejabat', f.key)" @reset="resetKe('pejabat', f.key)" />
+									</template>
+									<InputTanggal v-if="f.tanggal" v-model="form.pejabat[f.key]" format="panjang" />
+									<UInput v-else v-model="form.pejabat[f.key]" :placeholder="f.hint" :inputmode="f.key.startsWith('nip') ? 'numeric' : undefined" />
+								</UFormField>
 							</div>
-							<UFileUpload v-slot="{ open }" accept="image/*" reset :preview="false" @update:model-value="(f) => uploadLogo(f, side.key)">
-								<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-image-up" @click="open()">
-									Pilih gambar
+						</UCard>
+
+						<UCard>
+							<template #header>
+								<p class="font-medium">
+									Kop surat
+								</p>
+							</template>
+							<p class="text-xs text-muted mb-2">
+								Pratinjau kop (dipakai di SP, Bukti Pengeluaran, SPTJM, BA, dan template berkop sekolah):
+							</p>
+							<div class="border border-default bg-white text-black p-4 mb-4 overflow-x-auto">
+								<div class="min-w-[170mm]">
+									<PrintKopSurat :kop="previewKop" />
+								</div>
+							</div>
+							<div class="grid sm:grid-cols-[1fr_auto_auto] gap-4 items-start">
+								<div class="grid gap-3">
+									<UFormField v-for="f in kopFields" :key="f.key" :label="f.label">
+										<template #hint>
+											<SumberIsian :sumber="sumber('kop', f.key)" @reset="resetKe('kop', f.key)" />
+										</template>
+										<UInput v-model="form.kop[f.key]" :placeholder="f.hint" />
+									</UFormField>
+								</div>
+								<UFormField v-for="side in logoSides" :key="side.key" :label="side.label" :hint="side.hint">
+									<div class="flex flex-col items-center gap-2">
+										<div class="size-28 border-2 border-dashed border-default flex items-center justify-center bg-white">
+											<img v-if="form.kop[side.key]" :src="form.kop[side.key]" alt="" class="max-w-full max-h-full object-contain">
+											<span v-else class="text-xs text-muted text-center px-2">Persegi 1:1, otomatis diratakan tengah</span>
+										</div>
+										<UFileUpload v-slot="{ open }" accept="image/*" reset :preview="false" @update:model-value="(f) => uploadLogo(f, side.key)">
+											<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-image-up" @click="open()">
+												Pilih gambar
+											</UButton>
+										</UFileUpload>
+										<UButton v-if="form.kop[side.key]" size="xs" color="neutral" variant="ghost" icon="i-lucide-x" @click="form.kop[side.key] = ''">
+											Hapus
+										</UButton>
+									</div>
+								</UFormField>
+							</div>
+							<p class="text-xs text-muted mt-3">
+								Logo yang diunggah ditempatkan di tengah bingkai persegi tanpa ditarik, sehingga kedua logo sama besar, simetris, dan tidak gepeng.
+								Gunakan gambar PNG dengan latar transparan bila ada.
+							</p>
+							<UCollapsible class="mt-3">
+								<UButton color="neutral" variant="ghost" size="sm" trailing-icon="i-lucide-chevron-down" :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform' }">
+									Data kontak sekolah (opsional)
 								</UButton>
-							</UFileUpload>
-							<UButton v-if="form.kop[side.key]" size="xs" color="neutral" variant="ghost" icon="i-lucide-x" @click="form.kop[side.key] = ''">
-								Hapus
+								<template #content>
+									<div class="grid sm:grid-cols-2 gap-3 mt-3">
+										<UFormField v-for="f in kontakFields" :key="f.key" :label="f.label">
+											<UInput v-model="form.kop[f.key]" :placeholder="f.hint" />
+										</UFormField>
+									</div>
+								</template>
+							</UCollapsible>
+						</UCard>
+					</div>
+				</template>
+				<template #guru>
+					<div class="space-y-6 pt-4">
+						<UCard>
+							<template #header>
+								<div class="flex items-center justify-between gap-2">
+									<p class="font-medium">
+										Guru & tenaga kependidikan
+									</p>
+									<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-user-round-check" @click="guruDariPejabat">
+										Tambah dari pejabat
+									</UButton>
+								</div>
+							</template>
+							<p class="text-xs text-muted mb-3">
+								Dipakai untuk daftar hadir rapat dan SPPD di menu Generator (pangkat/golongan hanya untuk SPPD). Urutan di sini menjadi urutan di daftar hadir.
+							</p>
+							<div class="space-y-2">
+								<div v-for="(g, i) in guru" :key="g.id" class="grid grid-cols-[1.5rem_1.5fr_1.1fr_1fr_0.9fr_1fr_auto] items-center gap-2">
+									<span class="text-sm text-muted text-right">{{ i + 1 }}</span>
+									<UInput v-model="g.nama" placeholder="Nama lengkap dan gelar" :aria-label="`Nama guru ${i + 1}`" />
+									<UInput v-model="g.nip" placeholder="NIP / NUPTK" :aria-label="`NIP guru ${i + 1}`" />
+									<UInput v-model="g.pangkat" placeholder="Pangkat / Gol." :aria-label="`Pangkat golongan guru ${i + 1}`" />
+									<UInput v-model="g.tugas" placeholder="Tugas, mis. Guru Kelas" :aria-label="`Tugas guru ${i + 1}`" />
+									<UInput v-model="g.kelasMapel" placeholder="Wali Kelas 4 / PJOK" :aria-label="`Kelas atau mata pelajaran guru ${i + 1}`" />
+									<div class="flex">
+										<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-up" :disabled="i === 0" aria-label="Naikkan" @click="geserGuru(i, -1)" />
+										<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-down" :disabled="i === guru.length - 1" aria-label="Turunkan" @click="geserGuru(i, 1)" />
+										<UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" aria-label="Hapus" @click="guru.splice(i, 1)" />
+									</div>
+								</div>
+							</div>
+							<UButton class="mt-3" size="sm" color="neutral" variant="outline" icon="i-lucide-plus" @click="guru.push(guruKosong())">
+								Tambah guru
 							</UButton>
-						</div>
-					</UFormField>
-				</div>
-				<p class="text-xs text-muted mt-3">
-					Logo yang diunggah ditempatkan di tengah bingkai persegi tanpa ditarik, sehingga kedua logo sama besar, simetris, dan tidak gepeng.
-					Gunakan gambar PNG dengan latar transparan bila ada.
-				</p>
-				<UCollapsible class="mt-3">
-					<UButton color="neutral" variant="ghost" size="sm" trailing-icon="i-lucide-chevron-down" :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform' }">
-						Data kontak sekolah (opsional)
-					</UButton>
-					<template #content>
-						<div class="grid sm:grid-cols-2 gap-3 mt-3">
-							<UFormField v-for="f in kontakFields" :key="f.key" :label="f.label">
-								<UInput v-model="form.kop[f.key]" :placeholder="f.hint" />
-							</UFormField>
-						</div>
-					</template>
-				</UCollapsible>
-			</UCard>
-
-			<UCard>
-				<template #header>
-					<div class="flex items-center justify-between gap-2">
-						<p class="font-medium">
-							Guru & tenaga kependidikan
-						</p>
-						<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-user-round-check" @click="guruDariPejabat">
-							Tambah dari pejabat
-						</UButton>
+						</UCard>
 					</div>
 				</template>
-				<p class="text-xs text-muted mb-3">
-					Dipakai untuk daftar hadir rapat dan SPPD di menu Generator (pangkat/golongan hanya untuk SPPD). Urutan di sini menjadi urutan di daftar hadir.
-				</p>
-				<div class="space-y-2">
-					<div v-for="(g, i) in guru" :key="g.id" class="grid grid-cols-[1.5rem_1.5fr_1.1fr_1fr_0.9fr_1fr_auto] items-center gap-2">
-						<span class="text-sm text-muted text-right">{{ i + 1 }}</span>
-						<UInput v-model="g.nama" placeholder="Nama lengkap dan gelar" :aria-label="`Nama guru ${i + 1}`" />
-						<UInput v-model="g.nip" placeholder="NIP / NUPTK" :aria-label="`NIP guru ${i + 1}`" />
-						<UInput v-model="g.pangkat" placeholder="Pangkat / Gol." :aria-label="`Pangkat golongan guru ${i + 1}`" />
-						<UInput v-model="g.tugas" placeholder="Tugas, mis. Guru Kelas" :aria-label="`Tugas guru ${i + 1}`" />
-						<UInput v-model="g.kelasMapel" placeholder="Wali Kelas 4 / PJOK" :aria-label="`Kelas atau mata pelajaran guru ${i + 1}`" />
-						<div class="flex">
-							<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-up" :disabled="i === 0" aria-label="Naikkan" @click="geserGuru(i, -1)" />
-							<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-down" :disabled="i === guru.length - 1" aria-label="Turunkan" @click="geserGuru(i, 1)" />
-							<UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" aria-label="Hapus" @click="guru.splice(i, 1)" />
-						</div>
+				<template #dokumen>
+					<div class="space-y-6 pt-4">
+						<UCard>
+							<template #header>
+								<p class="font-medium">
+									Standing Instruction (SI)
+								</p>
+							</template>
+							<p class="text-xs text-muted mb-3">
+								Otomatis terisi saat membuat SI baru di menu Generator, jadi tidak perlu diketik ulang.
+							</p>
+							<div class="grid sm:grid-cols-2 gap-4">
+								<UFormField v-for="f in siFields" :key="f.key" :label="f.label">
+									<template #hint>
+										<SumberIsian :sumber="sumber('si', f.key)" @reset="resetKe('si', f.key)" />
+									</template>
+									<USelect
+										v-if="f.key === 'uraian'"
+										v-model="form.si.uraian"
+										:items="pilihanUraianDebet(form.si.uraian)"
+										class="w-full"
+									/>
+									<UInput
+										v-else
+										v-model="form.si[f.key]"
+										:placeholder="f.hint"
+										:inputmode="f.angka ? 'numeric' : undefined"
+										:class="f.angka ? 'font-mono' : undefined"
+										class="w-full"
+									/>
+								</UFormField>
+							</div>
+						</UCard>
+
+						<UCard>
+							<template #header>
+								<p class="font-medium">
+									Berita Acara
+								</p>
+							</template>
+							<div class="grid sm:grid-cols-2 gap-4">
+								<UFormField v-for="f in baFields" :key="f.key" :label="f.label">
+									<InputTanggal v-if="f.tanggal" v-model="form.ba[f.key]" format="panjang" />
+									<UInput v-else v-model="form.ba[f.key]" :placeholder="f.hint" />
+									<PenomoranAmbilNomor
+										v-if="f.key === 'nomor'"
+										v-model:nomor="form.ba.nomor"
+										:sumber="`ba-rekon:${year}`"
+										:perihal="`Berita Acara Rekonsiliasi BOSP TA ${year}`"
+										:tgl-surat="new Date().toISOString().slice(0, 10)"
+										jenis-naskah="berita-acara"
+										class="mt-1.5"
+									/>
+								</UFormField>
+							</div>
+						</UCard>
+
+						<UCard>
+							<template #header>
+								<p class="font-medium">
+									Cetak
+								</p>
+							</template>
+							<div class="grid sm:grid-cols-2 gap-4">
+								<UFormField label="Kota di atas tanda tangan">
+									<UInput v-model="form.cetak.kota" placeholder="Contoh: Majalengka" />
+								</UFormField>
+								<UFormField label="Ukuran kertas">
+									<USelect v-model="form.cetak.kertas" :items="kertasItems" />
+								</UFormField>
+							</div>
+						</UCard>
 					</div>
-				</div>
-				<UButton class="mt-3" size="sm" color="neutral" variant="outline" icon="i-lucide-plus" @click="guru.push(guruKosong())">
-					Tambah guru
-				</UButton>
-			</UCard>
-
-			<UCard>
-				<template #header>
-					<p class="font-medium">
-						Standing Instruction (SI)
-					</p>
 				</template>
-				<p class="text-xs text-muted mb-3">
-					Otomatis terisi saat membuat SI baru di menu Generator, jadi tidak perlu diketik ulang.
-				</p>
-				<div class="grid sm:grid-cols-2 gap-4">
-					<UFormField v-for="f in siFields" :key="f.key" :label="f.label">
-						<template #hint>
-							<SumberIsian :sumber="sumber('si', f.key)" @reset="resetKe('si', f.key)" />
-						</template>
-						<UInput
-							v-model="form.si[f.key]"
-							:placeholder="f.hint"
-							:inputmode="f.angka ? 'numeric' : undefined"
-							:class="f.angka ? 'font-mono' : undefined"
-							class="w-full"
-						/>
-					</UFormField>
-				</div>
-			</UCard>
+				<template #lainnya>
+					<div class="space-y-6 pt-4">
+						<LayoutGoogleDrivePanel />
 
-			<UCard>
-				<template #header>
-					<p class="font-medium">
-						Berita Acara
-					</p>
+						<UCard>
+							<template #header>
+								<p class="font-medium">
+									Pengingat belanja & SI
+								</p>
+							</template>
+							<div class="grid sm:grid-cols-2 gap-4">
+								<UFormField label="Ingatkan tiap bulan" help="Muncul di Dashboard dan sebagai pemberitahuan bila masih ada sisa rencana belanja bulan ini atau SI bulan ini belum dibuat.">
+									<USwitch v-model="pengingat.aktif" label="Aktif" />
+								</UFormField>
+								<UFormField label="Mulai tanggal" help="Bawaan 20. Berlaku sampai akhir bulan.">
+									<UInputNumber v-model="pengingat.tanggal" :min="1" :max="28" :disabled="!pengingat.aktif" />
+								</UFormField>
+							</div>
+						</UCard>
+					</div>
 				</template>
-				<div class="grid sm:grid-cols-2 gap-4">
-					<UFormField v-for="f in baFields" :key="f.key" :label="f.label">
-						<InputTanggal v-if="f.tanggal" v-model="form.ba[f.key]" format="panjang" />
-						<UInput v-else v-model="form.ba[f.key]" :placeholder="f.hint" />
-						<PenomoranAmbilNomor
-							v-if="f.key === 'nomor'"
-							v-model:nomor="form.ba.nomor"
-							:sumber="`ba-rekon:${year}`"
-							:perihal="`Berita Acara Rekonsiliasi BOSP TA ${year}`"
-							:tgl-surat="new Date().toISOString().slice(0, 10)"
-							jenis-naskah="berita-acara"
-							class="mt-1.5"
-						/>
-					</UFormField>
-				</div>
-			</UCard>
-
-			<UCard>
-				<template #header>
-					<p class="font-medium">
-						Cetak
-					</p>
-				</template>
-				<div class="grid sm:grid-cols-2 gap-4">
-					<UFormField label="Kota di atas tanda tangan">
-						<UInput v-model="form.cetak.kota" placeholder="Contoh: Majalengka" />
-					</UFormField>
-					<UFormField label="Ukuran kertas">
-						<USelect v-model="form.cetak.kertas" :items="kertasItems" />
-					</UFormField>
-				</div>
-			</UCard>
-
-			<LayoutGoogleDrivePanel />
-
-			<UCard>
-				<template #header>
-					<p class="font-medium">
-						Pengingat belanja & SI
-					</p>
-				</template>
-				<div class="grid sm:grid-cols-2 gap-4">
-					<UFormField label="Ingatkan tiap bulan" help="Muncul di Dashboard dan sebagai pemberitahuan bila masih ada sisa rencana belanja bulan ini atau SI bulan ini belum dibuat.">
-						<USwitch v-model="pengingat.aktif" label="Aktif" />
-					</UFormField>
-					<UFormField label="Mulai tanggal" help="Bawaan 20. Berlaku sampai akhir bulan.">
-						<UInputNumber v-model="pengingat.tanggal" :min="1" :max="28" :disabled="!pengingat.aktif" />
-					</UFormField>
-				</div>
-			</UCard>
+			</UTabs>
 		</div>
 
 		<div v-else-if="error" class="max-w-xl mx-auto py-12">
@@ -214,6 +236,12 @@
 </template>
 
 <script lang="ts" setup>
+	const tabItems = [
+		{ label: "Sekolah & kop", icon: "i-lucide-school", slot: "sekolah" as const },
+		{ label: "Guru & tendik", icon: "i-lucide-users", slot: "guru" as const },
+		{ label: "Dokumen & cetak", icon: "i-lucide-file-text", slot: "dokumen" as const },
+		{ label: "Lainnya", icon: "i-lucide-settings", slot: "lainnya" as const }
+	];
 	type PejabatKey = keyof Pengaturan["pejabat"];
 	type KopKey = keyof Pengaturan["kop"];
 	type BaKey = keyof Pengaturan["ba"];

@@ -1,4 +1,5 @@
 import type { AgendaSurat, JenisNaskah, PenomoranLokal, SuratKeluar } from "~/utils/agenda/agendaSurat";
+import type { BerkasDipilih } from "~/utils/api";
 import type { PengaturanSurat } from "~/utils/bosp/profil";
 import { ambilNomorLokal, catatNomorDokumen, entriSumber, gabungAntrean, ingatAgenda, nomorUrutLokalBerikut, normalisasiAgenda, penomoranLokalKosong, singkatanCeklis, urutkan } from "~/utils/agenda/agendaSurat";
 import { pengaturanSuratBawaan, SETTING_SURAT } from "~/utils/bosp/profil";
@@ -7,6 +8,8 @@ import { pengaturanSuratBawaan, SETTING_SURAT } from "~/utils/bosp/profil";
 const KONFLIK = "KONFLIK: ";
 /** Catatan penomoran di komputer ini (lihat PenomoranLokal). */
 const SETTING_LOKAL = "penomoran.lokal";
+/** Agenda yang dibagikan operator (akun sekolah) bila komputer ini login dengan akun lain. */
+const SETTING_AGENDA_BERSAMA = "penomoran.agendaBersama";
 
 export interface PermintaanNomor {
 	/** Penanda dokumen asal; dokumen yang sama memakai entri agenda yang sama. */
@@ -42,6 +45,9 @@ export const usePenomoranSurat = () => {
 	/** Urutan: Ceklis SD di agenda terbaru, lalu yang terakhir diingat dari agenda, lalu isian Surat BOSP. */
 	const singkatan = computed(() => singkatanAgenda.value ?? (lokal.value.singkatanCeklis || singkatanLokal.value));
 	const antrean = computed(() => lokal.value.antrean);
+	/** Agenda milik akun sekolah yang dipilih lewat Google Picker; null = Agenda di Drive akun yang login. */
+	const agendaBersama = useState<BerkasDipilih | null>("agenda-bersama", () => null);
+	const berkas = () => agendaBersama.value?.id ?? null;
 	const memuat = ref(false);
 
 	const npsn = computed(() => (school.value?.npsn ?? "").trim());
@@ -57,6 +63,13 @@ export const usePenomoranSurat = () => {
 		singkatanLokal.value = s?.kodeSurat || pengaturanSuratBawaan().kodeSurat;
 		const l = await api.settingsGet<PenomoranLokal>(SETTING_LOKAL).catch(() => null);
 		lokal.value = { ...penomoranLokalKosong(), ...l };
+		agendaBersama.value = await api.settingsGet<BerkasDipilih>(SETTING_AGENDA_BERSAMA).catch(() => null);
+	};
+
+	const simpanAgendaBersama = async (b: BerkasDipilih | null) => {
+		await api.settingsSet(SETTING_AGENDA_BERSAMA, b);
+		agendaBersama.value = b;
+		keluar.value = [];
 	};
 
 	const simpanLokal = async (v: PenomoranLokal) => {
@@ -70,15 +83,17 @@ export const usePenomoranSurat = () => {
 	const batalMasuk = () => api.googleBatalMasuk().catch(() => {});
 	const putus = async () => {
 		status.value = await api.googlePutus();
+		// Izin berkas pilihan melekat pada akun yang login; akun lain harus memilih ulang.
+		await simpanAgendaBersama(null).catch(() => {});
 	};
-	const bukaFolder = () => api.agendaBukaFolder();
+	const bukaFolder = () => api.agendaBukaFolder(berkas());
 
 	/** Muat daftar surat keluar terbaru dari Drive (untuk melihat nomor yang sudah dipakai). */
 	const muatAgenda = async () => {
 		if (!siap.value) return null;
 		memuat.value = true;
 		try {
-			const remote = await api.agendaAmbil(npsn.value);
+			const remote = await api.agendaAmbil(npsn.value, berkas());
 			const agenda = normalisasiAgenda(remote?.data ?? null, npsn.value, school.value?.nama ?? "");
 			keluar.value = agenda.keluar;
 			// Ingat nomor tertinggi & singkatan Ceklis SD untuk penomoran saat tidak terhubung.
@@ -87,6 +102,18 @@ export const usePenomoranSurat = () => {
 		} finally {
 			memuat.value = false;
 		}
+	};
+
+	/** Pilih Agenda yang dibagikan operator; sesudahnya nomor diambil dari berkas itu. */
+	const pilihAgenda = async () => {
+		if (!npsn.value) throw new Error("NPSN sekolah belum terbaca; hubungkan ARKAS terlebih dahulu.");
+		await simpanAgendaBersama(await api.agendaPilih(npsn.value));
+		await muatAgenda();
+	};
+	/** Kembali memakai Agenda di Drive akun yang login. */
+	const lepasAgenda = async () => {
+		await simpanAgendaBersama(null);
+		await muatAgenda().catch(() => null);
 	};
 
 	/**
@@ -105,7 +132,7 @@ export const usePenomoranSurat = () => {
 			const { daftar, hasil } = ubah(gabungAntrean(agenda.keluar, tertunda));
 			const isi: AgendaSurat = { ...agenda, npsn: npsn.value, sekolah: agenda.sekolah || school.value?.nama || "", keluar: daftar, diperbarui: new Date().toISOString() };
 			try {
-				await api.agendaKirim(npsn.value, isi, versi);
+				await api.agendaKirim(npsn.value, isi, versi, false, berkas());
 				keluar.value = daftar;
 				if (tertunda.length) await simpanLokal({ ...ingatAgenda(lokal.value, daftar), antrean: [] });
 				return hasil;
@@ -154,5 +181,5 @@ export const usePenomoranSurat = () => {
 		await kirimAntrean().catch(() => {});
 	};
 
-	return { status, keluar, antrean, singkatan, singkatanAgenda, singkatanLokal, npsn, siap, memuat, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, pastikanTermuat, ambilNomor, ambilNomorManual, nomorManualBerikut, kirimAntrean };
+	return { agendaBersama, pilihAgenda, lepasAgenda, status, keluar, antrean, singkatan, singkatanAgenda, singkatanLokal, npsn, siap, memuat, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, pastikanTermuat, ambilNomor, ambilNomorManual, nomorManualBerikut, kirimAntrean };
 };

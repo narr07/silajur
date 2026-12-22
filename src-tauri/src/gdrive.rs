@@ -5,6 +5,9 @@
 //!   begitu kedua aplikasi melihat folder & berkas yang sama, dan tidak ada berkas Drive lain yang terbaca.
 //! - Refresh token disimpan di Windows Credential Manager, bukan di file.
 //! - Frontend hanya mengirim NPSN dan isi agenda; URL Google dan ID berkas ditetapkan di sini.
+//! - Pengguna lain (mis. bendahara dengan gmail sendiri) bisa memakai Agenda milik akun sekolah:
+//!   operator membagikan berkasnya sebagai Editor, lalu berkas dipilih sekali lewat Google Picker.
+//!   Izin `drive.file` memang memberi akses ke berkas yang dipilih pengguna lewat Picker.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -19,6 +22,8 @@ use sha2::{Digest, Sha256};
 
 const CLIENT_ID: Option<&str> = option_env!("CEKLIS_GOOGLE_CLIENT_ID");
 const CLIENT_SECRET: Option<&str> = option_env!("CEKLIS_GOOGLE_CLIENT_SECRET");
+/// API key untuk Google Picker (project yang sama dengan Client ID). Tanpa ini tombol pilih Agenda disembunyikan.
+const API_KEY: Option<&str> = option_env!("CEKLIS_GOOGLE_API_KEY");
 
 const SCOPE_DRIVE: &str = "https://www.googleapis.com/auth/drive.file";
 const URL_AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -63,6 +68,16 @@ pub struct StatusGoogle {
 	pub tersedia: bool,
 	pub terhubung: bool,
 	pub email: String,
+	pub nama: String,
+	/// Build ini bisa membuka Google Picker untuk memilih Agenda milik akun lain.
+	pub bisa_pilih: bool,
+}
+
+/// Berkas Agenda milik akun lain yang dipilih lewat Google Picker.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BerkasDipilih {
+	pub id: String,
 	pub nama: String,
 }
 
@@ -182,7 +197,23 @@ pub fn status() -> Result<StatusGoogle, String> {
 		terhubung: akun.is_some(),
 		email: akun.as_ref().map(|a| a.email.clone()).unwrap_or_default(),
 		nama: akun.as_ref().map(|a| a.nama.clone()).unwrap_or_default(),
+		bisa_pilih: kunci_picker().is_ok(),
 	})
+}
+
+/// Nomor project Google (App ID Picker) = angka di depan Client ID ("123456-abc.apps.googleusercontent.com").
+fn app_id(client_id: &str) -> Option<&str> {
+	let n = client_id.split('-').next()?;
+	(!n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).then_some(n)
+}
+
+/// API key dan App ID untuk Google Picker.
+fn kunci_picker() -> Result<(&'static str, &'static str), String> {
+	let (client_id, _) = kredensial_aplikasi()?;
+	match (API_KEY.filter(|k| !k.trim().is_empty()), app_id(client_id)) {
+		(Some(k), Some(a)) => Ok((k, a)),
+		_ => Err("Pemilih Agenda tidak tersedia di build ini (API key Google Picker belum dipasang).".to_string()),
+	}
 }
 
 /* ── Utilitas ── */
@@ -284,7 +315,10 @@ const HALAMAN_SELESAI: &str = r#"<!doctype html><html lang="id"><meta charset="u
 <div style="text-align:center;max-width:28rem"><h2 style="color:#0e6e66">JUDUL</h2><p>PESAN</p></div></body></html>"#;
 
 fn balas(stream: &mut TcpStream, status: &str, judul: &str, pesan: &str) {
-	let html = HALAMAN_SELESAI.replace("JUDUL", judul).replace("PESAN", pesan);
+	tulis_html(stream, status, &HALAMAN_SELESAI.replace("JUDUL", judul).replace("PESAN", pesan));
+}
+
+fn tulis_html(stream: &mut TcpStream, status: &str, html: &str) {
 	let _ = write!(
 		stream,
 		"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{html}",
@@ -293,8 +327,8 @@ fn balas(stream: &mut TcpStream, status: &str, judul: &str, pesan: &str) {
 	let _ = stream.flush();
 }
 
-/// Tangani satu koneksi ke server loopback. `None` = bukan balasan OAuth (mis. favicon), tunggu lagi.
-fn tangani_koneksi(mut stream: TcpStream, state: &str) -> Option<Result<String, String>> {
+/// Baca baris permintaan GET dari server loopback sebagai URL; `None` bila tidak dikenali (sudah dibalas 400).
+fn baca_url(stream: &mut TcpStream) -> Option<Url> {
 	let _ = stream.set_nonblocking(false);
 	let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
 	let mut buf = Vec::with_capacity(2048);
@@ -312,10 +346,16 @@ fn tangani_koneksi(mut stream: TcpStream, state: &str) -> Option<Result<String, 
 		.and_then(|baris| baris.strip_prefix("GET "))
 		.and_then(|sisa| sisa.split(' ').next())
 		.unwrap_or("");
-	let Ok(url) = Url::parse(&format!("http://127.0.0.1{target}")) else {
-		balas(&mut stream, "400 Bad Request", "Permintaan tidak dikenali", "");
-		return None;
-	};
+	let url = Url::parse(&format!("http://127.0.0.1{target}")).ok();
+	if url.is_none() {
+		balas(stream, "400 Bad Request", "Permintaan tidak dikenali", "");
+	}
+	url
+}
+
+/// Tangani satu koneksi ke server loopback. `None` = bukan balasan OAuth (mis. favicon), tunggu lagi.
+fn tangani_koneksi(mut stream: TcpStream, state: &str) -> Option<Result<String, String>> {
+	let url = baca_url(&mut stream)?;
 	let ambil = |k: &str| url.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.into_owned());
 
 	if url.path() != "/" || (ambil("code").is_none() && ambil("error").is_none()) {
@@ -339,23 +379,28 @@ fn tangani_koneksi(mut stream: TcpStream, state: &str) -> Option<Result<String, 
 }
 
 fn tunggu_kode(listener: TcpListener, state: String) -> Result<String, String> {
-	listener.set_nonblocking(true).map_err(|e| format!("Gagal menyiapkan penerima login: {e}"))?;
+	tunggu_loopback(listener, "Login Google", |stream| tangani_koneksi(stream, &state))
+}
+
+/// Layani server loopback sampai `tangani` memberi hasil, dibatalkan, atau 5 menit berlalu.
+fn tunggu_loopback<T>(listener: TcpListener, nama: &str, mut tangani: impl FnMut(TcpStream) -> Option<Result<T, String>>) -> Result<T, String> {
+	listener.set_nonblocking(true).map_err(|e| format!("Gagal menyiapkan penerima balasan Google: {e}"))?;
 	let mulai = Instant::now();
 	loop {
 		if BATAL_MASUK.load(Ordering::SeqCst) {
-			return Err("Login Google dibatalkan.".to_string());
+			return Err(format!("{nama} dibatalkan."));
 		}
 		if mulai.elapsed() > BATAS_TUNGGU_LOGIN {
-			return Err("Waktu login Google habis (5 menit). Silakan coba lagi.".to_string());
+			return Err(format!("Waktu {} habis (5 menit). Silakan coba lagi.", nama.to_lowercase()));
 		}
 		match listener.accept() {
 			Ok((stream, _)) => {
-				if let Some(hasil) = tangani_koneksi(stream, &state) {
+				if let Some(hasil) = tangani(stream) {
 					return hasil;
 				}
 			}
 			Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(150)),
-			Err(e) => return Err(format!("Penerima login Google gagal: {e}")),
+			Err(e) => return Err(format!("Penerima balasan Google gagal: {e}")),
 		}
 	}
 }
@@ -588,10 +633,33 @@ async fn cari_agenda(npsn: &str) -> Result<Option<Value>, String> {
 	cari_satu(&q).await
 }
 
+const PESAN_AKSES_HILANG: &str =
+	"Agenda Surat dari operator tidak bisa dibuka lagi (akses dicabut atau berkas dihapus). Minta operator membagikan ulang, lalu pilih lagi di Pengaturan.";
+
+/// Metadata berkas Agenda pilihan (milik akun lain) berdasarkan ID.
+async fn meta_berkas(id: &str) -> Result<Value, String> {
+	let id = id_drive_aman(id)?;
+	kirim_json(
+		api(Method::GET, &format!("{URL_API}/files/{id}"))
+			.await?
+			.query(&[("fields", &format!("{KOLOM_BERKAS},capabilities(canEdit)")), ("supportsAllDrives", &"true".to_string())]),
+	)
+	.await
+	.map_err(|e| if e.starts_with("Berkas di Google Drive tidak ditemukan") { PESAN_AKSES_HILANG.to_string() } else { e })
+}
+
+/// Berkas agenda: pilihan pengguna (`berkas`) atau agenda buatan akun ini (dicari lewat appProperties).
+async fn berkas_agenda(npsn: &str, berkas: Option<&str>) -> Result<Option<Value>, String> {
+	match berkas {
+		Some(id) => meta_berkas(id).await.map(Some),
+		None => cari_agenda(npsn).await,
+	}
+}
+
 /// Ambil JSON agenda surat sekolah dari Drive; `None` bila belum pernah dibuat.
-pub async fn ambil_agenda(npsn: &str) -> Result<Option<HasilAgenda>, String> {
+pub async fn ambil_agenda(npsn: &str, berkas: Option<&str>) -> Result<Option<HasilAgenda>, String> {
 	let npsn = npsn_aman(npsn)?;
-	let Some(berkas) = cari_agenda(&npsn).await? else {
+	let Some(berkas) = berkas_agenda(&npsn, berkas).await? else {
 		return Ok(None);
 	};
 	let info = info_dari(&berkas);
@@ -604,16 +672,25 @@ pub async fn ambil_agenda(npsn: &str) -> Result<Option<HasilAgenda>, String> {
 
 /// Simpan JSON agenda ke Drive. Bila berkas di Drive sudah berubah sejak `versi_dasar` dan `paksa` false,
 /// kembalikan galat konflik (frontend lalu menggabungkan dan mengirim ulang).
-pub async fn kirim_agenda(npsn: &str, data: Value, versi_dasar: &str, paksa: bool) -> Result<InfoBerkas, String> {
+pub async fn kirim_agenda(npsn: &str, data: Value, versi_dasar: &str, paksa: bool, berkas: Option<&str>) -> Result<InfoBerkas, String> {
 	let npsn = npsn_aman(npsn)?;
 	let isi = serde_json::to_vec_pretty(&data).map_err(|e| format!("Gagal menyusun JSON agenda: {e}"))?;
 	periksa_agenda(&data, &npsn, isi.len())?;
 
-	let lama = cari_agenda(&npsn).await?;
+	let lama = berkas_agenda(&npsn, berkas).await?;
 	if let Some(f) = &lama {
 		let info = info_dari(f);
 		if !paksa && info.versi != versi_dasar {
 			return Err(format!("{GALAT_KONFLIK}{}", info.diubah));
+		}
+		if berkas.is_some() {
+			if f["capabilities"]["canEdit"].as_bool() == Some(false) {
+				return Err("Agenda Surat dari operator hanya dibagikan untuk dilihat. Minta operator mengubah akses Anda menjadi Editor.".to_string());
+			}
+			// Berkas milik operator: perbarui isinya saja, nama & folder tidak diubah.
+			let nama = f["name"].as_str().unwrap_or("Agenda Surat.json").to_string();
+			let v = unggah(&nama, isi, "", json!({}), Some(&id_dari(f)?)).await?;
+			return Ok(info_dari(&v));
 		}
 	}
 	let folder = folder_agenda().await?;
@@ -629,9 +706,112 @@ pub async fn kirim_agenda(npsn: &str, data: Value, versi_dasar: &str, paksa: boo
 	Ok(info_dari(&v))
 }
 
-/// Alamat folder "Agenda Surat" di Google Drive.
-pub async fn url_folder_agenda() -> Result<String, String> {
-	Ok(format!("{URL_FOLDER_WEB}{}", folder_agenda().await?))
+/// Alamat folder "Agenda Surat" di Google Drive, atau berkas Agenda pilihan bila memakai milik operator.
+pub async fn url_folder_agenda(berkas: Option<&str>) -> Result<String, String> {
+	match berkas {
+		Some(id) => Ok(format!("https://drive.google.com/file/d/{}/view", id_drive_aman(id)?)),
+		None => Ok(format!("{URL_FOLDER_WEB}{}", folder_agenda().await?)),
+	}
+}
+
+/* ── Pilih Agenda milik akun lain (Google Picker) ── */
+
+const HALAMAN_PICKER: &str = r#"<!doctype html><html lang="id"><meta charset="utf-8"><title>Pilih Agenda Surat - SiLajur</title>
+<body style="font-family:system-ui,sans-serif;color:#13232b;padding:2rem">
+<p id="pesan">Memuat pemilih berkas Google Drive...</p>
+<script>
+const C = __KONFIG__;
+const selesai = (q) => location.replace("/pilih?" + new URLSearchParams({ state: C.state, ...q }));
+function mulai() {
+	gapi.load("picker", () => {
+		const v = new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes("application/json").setOwnedByMe(false).setQuery("Agenda Surat");
+		new google.picker.PickerBuilder()
+			.addView(v)
+			.setOAuthToken(C.token)
+			.setDeveloperKey(C.kunci)
+			.setAppId(C.appId)
+			.setTitle("Pilih Agenda Surat yang dibagikan operator")
+			.setCallback((d) => {
+				if (d.action === google.picker.Action.PICKED) selesai({ id: d.docs[0].id, nama: d.docs[0].name });
+				else if (d.action === google.picker.Action.CANCEL) selesai({ batal: "1" });
+			})
+			.build()
+			.setVisible(true);
+		document.getElementById("pesan").textContent = "Pilih berkas \"Agenda Surat <NPSN>.json\" yang dibagikan operator.";
+	});
+}
+</script>
+<script src="https://apis.google.com/js/api.js" onload="mulai()" onerror="document.getElementById('pesan').textContent='Gagal memuat Google Picker. Periksa koneksi internet.'"></script>
+</body></html>"#;
+
+/// Tangani satu koneksi pemilih berkas: halaman Picker di "/", hasil pilihan di "/pilih".
+fn tangani_picker(mut stream: TcpStream, state: &str, halaman: &str) -> Option<Result<BerkasDipilih, String>> {
+	let url = baca_url(&mut stream)?;
+	let ambil = |k: &str| url.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.into_owned());
+	if ambil("state").as_deref() != Some(state) {
+		balas(&mut stream, "404 Not Found", "Tidak ditemukan", "");
+		return None;
+	}
+	match url.path() {
+		"/" => {
+			tulis_html(&mut stream, "200 OK", halaman);
+			None
+		}
+		"/pilih" if ambil("batal").is_some() => {
+			balas(&mut stream, "200 OK", "Dibatalkan", "Tab ini boleh ditutup. Silakan kembali ke SiLajur.");
+			Some(Err("Pemilihan Agenda dibatalkan.".to_string()))
+		}
+		"/pilih" => match ambil("id") {
+			Some(id) => {
+				balas(&mut stream, "200 OK", "Agenda dipilih", "Tab ini boleh ditutup. Silakan kembali ke aplikasi SiLajur.");
+				Some(Ok(BerkasDipilih { id, nama: ambil("nama").unwrap_or_default() }))
+			}
+			None => {
+				balas(&mut stream, "400 Bad Request", "Permintaan tidak dikenali", "");
+				None
+			}
+		},
+		_ => {
+			balas(&mut stream, "404 Not Found", "Tidak ditemukan", "");
+			None
+		}
+	}
+}
+
+/// Buka Google Picker di browser untuk memilih Agenda Surat yang dibagikan operator, lalu periksa:
+/// berkas harus agenda Ceklis SD milik NPSN ini dan bisa diedit.
+pub async fn pilih_agenda(app: &tauri::AppHandle, npsn: &str) -> Result<BerkasDipilih, String> {
+	use tauri_plugin_opener::OpenerExt;
+
+	let npsn = npsn_aman(npsn)?;
+	let (kunci, app_id) = kunci_picker()?;
+	let token = token_akses().await?;
+	BATAL_MASUK.store(false, Ordering::SeqCst);
+
+	let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Gagal membuka port lokal: {e}"))?;
+	let port = listener.local_addr().map_err(|e| format!("Gagal membaca port lokal: {e}"))?.port();
+	let state = base64url(&acak(24)?);
+	let konfig = json!({ "token": token, "kunci": kunci, "appId": app_id, "state": state }).to_string().replace("</", "<\\/");
+	let halaman = HALAMAN_PICKER.replace("__KONFIG__", &konfig);
+
+	app.opener()
+		.open_url(format!("http://127.0.0.1:{port}/?state={state}"), None::<&str>)
+		.map_err(|e| format!("Gagal membuka browser untuk memilih Agenda: {e}"))?;
+	let dipilih = tauri::async_runtime::spawn_blocking(move || {
+		tunggu_loopback(listener, "Pemilihan Agenda", |stream| tangani_picker(stream, &state, &halaman))
+	})
+	.await
+	.map_err(|e| format!("Pemilih Agenda berhenti: {e}"))??;
+
+	let meta = meta_berkas(&dipilih.id).await?;
+	if meta["capabilities"]["canEdit"].as_bool() == Some(false) {
+		return Err("Agenda ini hanya dibagikan untuk dilihat. Minta operator membagikannya sebagai Editor, lalu pilih lagi.".to_string());
+	}
+	let id = id_dari(&meta)?;
+	let isi = kirim(api(Method::GET, &format!("{URL_API}/files/{id}")).await?.query(&[("alt", "media")])).await?;
+	let data: Value = serde_json::from_slice(&isi).map_err(|_| "Berkas yang dipilih bukan Agenda Surat (bukan JSON).".to_string())?;
+	periksa_agenda(&data, &npsn, isi.len())?;
+	Ok(BerkasDipilih { id, nama: meta["name"].as_str().unwrap_or(&dipilih.nama).to_string() })
 }
 
 #[cfg(test)]
@@ -675,5 +855,31 @@ mod tests {
 		let (stream, _) = listener.accept().unwrap();
 		assert!(matches!(tangani_koneksi(stream, "abc"), Some(Err(_))));
 		klien.join().unwrap();
+	}
+
+	fn minta_picker(jalur: &'static str) -> Option<Result<BerkasDipilih, String>> {
+		let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+		let alamat = listener.local_addr().unwrap();
+		let klien = std::thread::spawn(move || {
+			let mut s = TcpStream::connect(alamat).unwrap();
+			s.write_all(format!("GET {jalur} HTTP/1.1\r\n\r\n").as_bytes()).unwrap();
+			let mut b = String::new();
+			let _ = s.read_to_string(&mut b);
+		});
+		let (stream, _) = listener.accept().unwrap();
+		let hasil = tangani_picker(stream, "abc", "<p>picker</p>");
+		klien.join().unwrap();
+		hasil
+	}
+
+	#[test]
+	fn picker_hanya_menerima_state_yang_sama() {
+		assert!(minta_picker("/pilih?state=lain&id=x").is_none());
+		assert!(minta_picker("/?state=abc").is_none());
+		assert!(matches!(minta_picker("/pilih?state=abc&batal=1"), Some(Err(_))));
+		let ok = minta_picker("/pilih?state=abc&id=1AbC_d-9&nama=Agenda%20Surat%201.json").unwrap().unwrap();
+		assert_eq!((ok.id.as_str(), ok.nama.as_str()), ("1AbC_d-9", "Agenda Surat 1.json"));
+		assert_eq!(app_id("123456789012-abc.apps.googleusercontent.com"), Some("123456789012"));
+		assert_eq!(app_id("abc-123"), None);
 	}
 }

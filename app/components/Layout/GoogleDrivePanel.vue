@@ -15,8 +15,16 @@
 			<p class="text-muted">
 				Nomor surat keluar SiLajur (undangan, berita acara, surat tugas, SPD, SI, SK) diambil dari Agenda Surat yang sama dengan Ceklis SD,
 				disimpan di <span class="font-mono">Ceklis SD/Agenda Surat/Agenda Surat {{ npsn || "<NPSN>" }}.json</span> di Google Drive sekolah.
-				Dengan begitu kedua aplikasi memakai satu urutan nomor. Hubungkan dengan akun Google yang sama dengan Ceklis SD.
+				Dengan begitu kedua aplikasi memakai satu urutan nomor.
 			</p>
+			<ul class="list-disc space-y-1 pl-5 text-muted">
+				<li><b>Laptop operator / akun sekolah:</b> hubungkan dengan akun Google yang sama dengan Ceklis SD.</li>
+				<li>
+					<b>Laptop lain (mis. bendahara dengan gmail sendiri):</b> minta operator membuka Drive akun sekolah, klik kanan berkas
+					<span class="font-mono">Agenda Surat {{ npsn || "<NPSN>" }}.json</span> → Bagikan → masukkan gmail Anda sebagai <b>Editor</b>.
+					Lalu hubungkan dengan gmail Anda dan klik <b>Pilih Agenda dari operator</b>.
+				</li>
+			</ul>
 
 			<UAlert
 				v-if="status && !status.tersedia"
@@ -32,9 +40,37 @@
 				<span>{{ status.nama || status.email }}</span>
 				<span v-if="status.nama && status.email" class="font-mono text-xs text-muted">{{ status.email }}</span>
 				<div class="ml-auto flex gap-2">
-					<UButton size="sm" color="neutral" variant="outline" icon="i-lucide-folder-open" label="Buka folder Agenda" @click="jalankan(bukaFolder)" />
+					<UButton size="sm" color="neutral" variant="outline" icon="i-lucide-folder-open" :label="agendaBersama ? 'Buka Agenda' : 'Buka folder Agenda'" @click="jalankan(bukaFolder)" />
 					<UButton size="sm" color="error" variant="ghost" icon="i-lucide-unplug" label="Putuskan" @click="konfirmasiPutus = true" />
 				</div>
+			</div>
+			<div v-if="status?.terhubung" class="rounded-md border border-default p-3">
+				<template v-if="agendaBersama">
+					<div class="flex flex-wrap items-center gap-2">
+						<UIcon name="i-lucide-share-2" class="size-4 text-primary" />
+						<span>Memakai Agenda dari operator: <b>{{ agendaBersama.nama }}</b></span>
+						<UButton class="ml-auto" size="sm" color="neutral" variant="ghost" label="Pakai Drive akun ini" @click="jalankan(lepasAgenda)" />
+					</div>
+				</template>
+				<template v-else>
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="text-muted">Memakai Agenda di Drive akun ini.</span>
+						<UButton
+							v-if="status.bisaPilih"
+							class="ml-auto"
+							size="sm"
+							icon="i-lucide-share-2"
+							:loading="pilihJalan"
+							:disabled="!npsn"
+							label="Pilih Agenda dari operator"
+							@click="pilih"
+						/>
+						<UButton v-if="pilihJalan" size="sm" color="neutral" variant="ghost" label="Batal" @click="batalMasuk" />
+					</div>
+					<p v-if="pilihJalan" class="mt-1 text-xs text-muted">
+						Pilih berkas Agenda di browser yang terbuka (maks. 5 menit).
+					</p>
+				</template>
 			</div>
 			<div v-else-if="status?.tersedia" class="flex flex-wrap gap-2">
 				<UButton icon="i-lucide-log-in" :loading="masukJalan" label="Hubungkan Google Drive" @click="hubungkan" />
@@ -57,10 +93,11 @@
 </template>
 
 <script lang="ts" setup>
-	const { status, npsn, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda } = usePenomoranSurat();
+	const { status, npsn, muatStatus, masuk, batalMasuk, putus, bukaFolder, muatAgenda, agendaBersama, pilihAgenda, lepasAgenda } = usePenomoranSurat();
 	const toast = useToast();
 	const masukJalan = ref(false);
 	const konfirmasiPutus = ref(false);
+	const pilihJalan = ref(false);
 
 	onMounted(() => {
 		muatStatus();
@@ -84,6 +121,18 @@
 			toast.add({ title: "Gagal menghubungkan Google Drive", description: errorMessage(err), color: "error" });
 		} finally {
 			masukJalan.value = false;
+		}
+	};
+
+	const pilih = async () => {
+		pilihJalan.value = true;
+		try {
+			await pilihAgenda();
+			toast.add({ title: "Agenda operator terpakai", description: "Nomor surat sekarang diambil dari Agenda milik akun sekolah.", color: "success", icon: "i-lucide-share-2" });
+		} catch (err) {
+			toast.add({ title: "Gagal memilih Agenda", description: errorMessage(err), color: "error" });
+		} finally {
+			pilihJalan.value = false;
 		}
 	};
 

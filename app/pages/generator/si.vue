@@ -142,7 +142,7 @@
 						</div>
 
 						<UFormField label="Uraian Debet Rekening">
-							<UInput v-model="form.uraianSumber" placeholder="Belanja Barang dan Jasa / Makanan dan Minuman" class="w-full" />
+							<USelect v-model="form.uraianSumber" :items="pilihanUraianDebet(form.uraianSumber)" class="w-full" />
 						</UFormField>
 
 						<!-- Pihak 1: Kepala Sekolah -->

@@ -3,7 +3,7 @@
 use tauri_plugin_opener::OpenerExt;
 
 use crate::error::{AppError, AppResult};
-use crate::gdrive::{self, HasilAgenda, InfoBerkas, StatusGoogle};
+use crate::gdrive::{self, BerkasDipilih, HasilAgenda, InfoBerkas, StatusGoogle};
 
 fn drive<T>(r: Result<T, String>) -> AppResult<T> {
 	r.map_err(AppError::Drive)
@@ -31,19 +31,25 @@ pub async fn google_putus() -> AppResult<StatusGoogle> {
 }
 
 #[tauri::command]
-pub async fn agenda_ambil(npsn: String) -> AppResult<Option<HasilAgenda>> {
-	drive(gdrive::ambil_agenda(&npsn).await)
+pub async fn agenda_ambil(npsn: String, berkas: Option<String>) -> AppResult<Option<HasilAgenda>> {
+	drive(gdrive::ambil_agenda(&npsn, berkas.as_deref()).await)
 }
 
 #[tauri::command]
-pub async fn agenda_kirim(npsn: String, data: serde_json::Value, versi_dasar: String, paksa: bool) -> AppResult<InfoBerkas> {
-	drive(gdrive::kirim_agenda(&npsn, data, &versi_dasar, paksa).await)
+pub async fn agenda_kirim(npsn: String, data: serde_json::Value, versi_dasar: String, paksa: bool, berkas: Option<String>) -> AppResult<InfoBerkas> {
+	drive(gdrive::kirim_agenda(&npsn, data, &versi_dasar, paksa, berkas.as_deref()).await)
 }
 
-/// Buka folder "Agenda Surat" di Google Drive (URL dibangun backend dari ID folder).
+/// Pilih Agenda Surat yang dibagikan operator (akun sekolah) lewat Google Picker.
 #[tauri::command]
-pub async fn agenda_buka_folder(app: tauri::AppHandle) -> AppResult<()> {
-	let url = drive(gdrive::url_folder_agenda().await)?;
+pub async fn agenda_pilih(app: tauri::AppHandle, npsn: String) -> AppResult<BerkasDipilih> {
+	drive(gdrive::pilih_agenda(&app, &npsn).await)
+}
+
+/// Buka folder "Agenda Surat" (atau berkas Agenda pilihan) di Google Drive; URL dibangun backend dari ID.
+#[tauri::command]
+pub async fn agenda_buka_folder(app: tauri::AppHandle, berkas: Option<String>) -> AppResult<()> {
+	let url = drive(gdrive::url_folder_agenda(berkas.as_deref()).await)?;
 	app.opener()
 		.open_url(url, None::<&str>)
 		.map_err(|e| AppError::Drive(format!("Gagal membuka Google Drive di browser: {e}")))

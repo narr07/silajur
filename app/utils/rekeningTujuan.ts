@@ -38,3 +38,8 @@ export const nomorVa = (baris: BarisSi[]): Set<string> =>
 /** Rekening tersimpan untuk nama persis ini (tanpa beda huruf besar/spasi). */
 export const cariRekeningTujuan = (daftar: RekeningTujuan[], nama: string): RekeningTujuan | undefined =>
 	daftar.find((r) => kunci(r.nama) === kunci(nama));
+
+/** Pilihan "Uraian Debet Rekening" di SI. Nilai lama di luar daftar tetap ikut ditampilkan. */
+export const URAIAN_DEBET_SI = ["Belanja Barang dan Jasa", "Belanja Modal", "Honorarium"];
+export const pilihanUraianDebet = (sekarang?: string) =>
+	sekarang && !URAIAN_DEBET_SI.includes(sekarang) ? [...URAIAN_DEBET_SI, sekarang] : URAIAN_DEBET_SI;

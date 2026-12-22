@@ -1,4 +1,64 @@
 <template>
+	<!-- Sampul & daftar isi bundel bulanan -->
+	<PrintSheet v-if="sampul">
+		<div class="doc">
+			<PrintKopSurat />
+			<p class="mt-6 text-center text-[14pt] font-bold">
+				BUNDEL SURAT PERTANGGUNGJAWABAN (SPJ)
+			</p>
+			<p class="text-center text-[12pt] font-bold">
+				{{ sampul }}
+			</p>
+			<table class="tabel mt-6">
+				<thead>
+					<tr>
+						<th class="w-8">
+							No
+						</th>
+						<th class="w-24">
+							Tanggal
+						</th>
+						<th class="w-20">
+							No. Bukti
+						</th>
+						<th>Uraian</th>
+						<th class="w-28">
+							Jumlah
+						</th>
+						<th class="w-16">
+							SPJ
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr v-for="(it, i) in items" :key="it.g.key">
+						<td class="text-center">
+							{{ i + 1 }}
+						</td>
+						<td>{{ tanggalId(it.g.tanggal) }}</td>
+						<td>{{ it.g.noBukti }}</td>
+						<td>{{ it.g.uraian }}</td>
+						<td class="text-right">
+							{{ rupiah(it.g.total) }}
+						</td>
+						<td class="text-center">
+							{{ it.status.lengkap ? "Lengkap" : `${it.status.ada}/${it.status.wajib}` }}
+						</td>
+					</tr>
+					<tr class="font-bold">
+						<td colspan="4" class="text-right">
+							Jumlah
+						</td>
+						<td class="text-right">
+							{{ rupiah(items.reduce((t, it) => t + it.g.total, 0)) }}
+						</td>
+						<td />
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</PrintSheet>
+
 	<template v-for="it in items" :key="it.g.key">
 		<!-- Lembar kendali SPJ -->
 		<PrintSheet>
@@ -62,6 +122,9 @@
 		<PrintNotaBuktiPengeluaran :groups="[it.g]" />
 		<PrintNotaKwitansiA2 :groups="[it.g]" />
 
+		<!-- Dokumen dari generator (sudah diisi di SiLajur) -->
+		<component :is="it.lampiranGen.component" v-if="it.lampiranGen" v-bind="it.lampiranGen.props" />
+
 		<!-- Foto/scan lampiran, satu per halaman -->
 		<PrintSheet v-for="f in it.gambar" :key="f.id">
 			<div class="doc flex flex-col items-center gap-2">
@@ -85,7 +148,8 @@
 	import type { DokumenSpj, ItemPaketSpj } from "~/utils/spj";
 	import { dokumenAda } from "~/utils/spj";
 
-	defineProps<{ items: ItemPaketSpj[] }>();
+	/** `sampul`: judul bundel (mis. "Bulan Januari 2027"); diisi bila mencetak banyak transaksi. */
+	defineProps<{ items: ItemPaketSpj[], sampul?: string }>();
 
 	const ada = (d: DokumenSpj, it: ItemPaketSpj) => dokumenAda(d, it.centang);
 	const ket = (d: DokumenSpj, it: ItemPaketSpj) => {

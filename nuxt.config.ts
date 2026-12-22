@@ -103,6 +103,8 @@ export default defineNuxtConfig({
 				"lucide:search",
 				"lucide:send",
 				"lucide:file-text",
+				"lucide:tent",
+				"lucide:presentation",
 				"lucide:settings",
 				"lucide:stamp",
 				"lucide:shopping-cart",

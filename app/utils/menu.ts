@@ -62,6 +62,9 @@ export const menuGroups: MenuGroup[] = [
 		title: "Generator",
 		pages: [
 			{ label: "Konsumsi Rapat", icon: "i-lucide-users-round", to: "/generator/rapat", phase: 6, description: "Surat Undangan, Daftar Hadir, Berita Acara, dan Notulen rapat dari belanja konsumsi di BKU." },
+			{ label: "Konsumsi IHT / Workshop", icon: "i-lucide-presentation", to: "/generator/iht", phase: 6, description: "Permohonan Narasumber, Undangan, Jadwal, Daftar Hadir, Berita Acara, dan Laporan kegiatan IHT/workshop dari belanja konsumsi di BKU." },
+			{ label: "Ekstrakurikuler", icon: "i-lucide-tent", to: "/generator/ekskul", phase: 6, description: "Daftar hadir pembina & murid, jurnal, dan laporan bulanan ekskul dari belanja konsumsi/honor pembina." },
+			{ label: "Lomba & Jambore", icon: "i-lucide-trophy", to: "/generator/lomba", phase: 6, description: "Surat tugas pendamping, daftar peserta, dan laporan hasil lomba/jambore." },
 			{ label: "SPPD / Transport", icon: "i-lucide-car", to: "/generator/sppd", phase: 6, description: "Surat Tugas, SPD, Kuitansi, Rincian Biaya, Pengeluaran Riil, dan Laporan dari belanja transport di BKU." },
 			{ label: "Standing Instruction (SI)", icon: "i-lucide-landmark", to: "/generator/si", phase: 6, description: "Surat pemindahbukuan / transfer bank untuk belanja non-SIPLah (mamin, fotokopi, penyedia lokal)." },
 			{ label: "Permohonan Rekening Koran", icon: "i-lucide-file-text", to: "/generator/rekening-koran", phase: 6, description: "Surat ke bank untuk mencetak rekening koran per periode." }

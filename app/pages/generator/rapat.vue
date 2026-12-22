@@ -14,35 +14,63 @@
 		</div>
 
 		<div v-else class="grid lg:grid-cols-[22rem_1fr] gap-4">
-			<GeneratorDaftarBelanja
-				v-model:month="month"
-				v-model:search="search"
-				v-model:hanya="hanyaCocok"
-				:groups="filtered"
-				:selected-key="selectedKey"
-				:tersimpan="saved"
-				:loading="loading"
-				:error="error"
-				label-saring="Hanya belanja konsumsi / rapat"
-				@pick="pick"
-			/>
+			<div class="space-y-4">
+				<GeneratorDaftarManual
+					judul="Rapat manual"
+					:items="itemManual"
+					:selected-key="selectedKey"
+					@buat="buatManual(isianManual())"
+					@buka="(key) => bukaManual(key, isianManual)"
+				/>
+				<GeneratorDaftarBelanja
+					v-model:month="month"
+					v-model:search="search"
+					v-model:hanya="hanyaCocok"
+					:groups="filtered"
+					:selected-key="selectedKey"
+					:tersimpan="saved"
+					:loading="loading"
+					:error="error"
+					label-saring="Hanya belanja konsumsi / rapat"
+					@pick="pick"
+				/>
+			</div>
 
-			<div v-if="form && selected" class="space-y-4 max-w-4xl pb-12">
-				<GeneratorInfoBelanja :g="selected" :nama-kegiatan="namaKegiatanArkas" />
+			<div v-if="form && (selected || manual)" class="space-y-4 max-w-4xl pb-12">
+				<GeneratorInfoBelanja v-if="selected" :g="selected" :nama-kegiatan="namaKegiatanArkas" />
 
 				<UCard>
 					<template #header>
 						<div class="flex items-center justify-between gap-2">
-							<p class="font-medium">
-								Rapat
-							</p>
-							<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-rotate-ccw" @click="reset">
+							<div class="flex items-center gap-2">
+								<p class="font-medium">
+									Rapat
+								</p>
+								<UBadge v-if="manual" color="neutral" variant="subtle" size="sm">
+									{{ tersimpanSekarang ? "Rapat manual" : "Rapat manual · belum disimpan" }}
+								</UBadge>
+							</div>
+							<UButton v-if="manual" size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :disabled="!tersimpanSekarang" @click="konfirmasiHapus = true">
+								Hapus rapat ini
+							</UButton>
+							<UButton v-else size="xs" color="neutral" variant="ghost" icon="i-lucide-rotate-ccw" @click="reset">
 								Isi ulang dari ARKAS
 							</UButton>
 						</div>
 					</template>
 					<div class="grid sm:grid-cols-2 gap-3">
-						<UFormField label="Judul / nama kegiatan rapat" class="sm:col-span-2" help="Agenda, pengarahan, pembahasan, dan keputusan ikut menyesuaikan judul, kecuali yang sudah Anda ubah sendiri.">
+						<UFormField label="Jenis rapat" class="sm:col-span-2" help="Pilih jenis rapat untuk mengisi judul, tujuan undangan, agenda, dan isi notulen sekaligus. Judul tetap bisa diubah di bawah.">
+							<USelectMenu
+								:model-value="jenisDariJudul(form.namaKegiatan)?.judul"
+								:items="jenisMenu"
+								value-key="label"
+								placeholder="Cari jenis rapat, mis. RKAS, kenaikan kelas, komite"
+								:search-input="{ placeholder: 'Cari...' }"
+								class="w-full"
+								@update:model-value="(v) => v && gantiJudul(String(v))"
+							/>
+						</UFormField>
+						<UFormField label="Judul / nama kegiatan rapat" class="sm:col-span-2" help="Tujuan undangan, agenda, pengarahan, pembahasan, dan keputusan ikut menyesuaikan judul, kecuali yang sudah Anda ubah sendiri.">
 							<div class="flex gap-2">
 								<UInput :model-value="form.namaKegiatan" placeholder="Rapat Penyusunan RKAS" class="flex-1" @update:model-value="(v) => gantiJudul(String(v))" />
 								<UDropdownMenu v-if="saranMenu.length > 1" :items="saranMenu" :content="{ align: 'end' }" :ui="{ content: 'max-w-md' }">
@@ -197,9 +225,27 @@
 				</UCard>
 			</div>
 			<div v-else class="py-16 text-center text-muted">
-				Pilih belanja konsumsi di sebelah kiri untuk membuat dokumen rapatnya.
+				Pilih belanja konsumsi di sebelah kiri, atau klik <strong>Buat manual</strong> bila belanjanya tidak ada di BKU.
 			</div>
 		</div>
+
+		<UModal v-model:open="konfirmasiHapus" title="Hapus rapat manual?">
+			<template #body>
+				<p class="text-sm">
+					Rapat <strong>{{ form?.namaKegiatan }}</strong> akan dihapus dari Lajur. Dokumen yang sudah dicetak tidak terpengaruh.
+				</p>
+			</template>
+			<template #footer>
+				<div class="flex justify-end gap-2 w-full">
+					<UButton color="neutral" variant="ghost" @click="konfirmasiHapus = false">
+						Batal
+					</UButton>
+					<UButton color="error" icon="i-lucide-trash-2" @click="hapusManual">
+						Hapus
+					</UButton>
+				</div>
+			</template>
+		</UModal>
 	</LayoutPageShell>
 </template>
 
@@ -227,9 +273,16 @@
 		form,
 		filtered,
 		namaKegiatanArkas,
+		manual,
+		pengaturan,
+		daftarManual,
+		tersimpanSekarang,
+		buatManual,
+		bukaManual,
 		pick,
 		reset,
-		save
+		save,
+		hapus
 	} = useGeneratorBelanja<RapatData>({
 		setting: settingRapat,
 		cocok: isKonsumsi,
@@ -248,6 +301,29 @@
 			return { ...bawaan, ...tersimpan, peserta: tersimpan.peserta.filter((id) => ids.has(id)) };
 		}
 	});
+
+	// Rapat manual: tanpa belanja BKU, disimpan bersama rapat lain dengan kunci berawalan "manual-".
+	const isianManual = (tersimpan?: RapatData): RapatData => {
+		const pejabat = pengaturan.value?.pejabat ?? null;
+		const notulis = notulisBergilir(guru.value, Object.keys(saved.value).length, pejabat?.kepalaSekolah);
+		const kosong: RapatData = {
+			...rapatBawaan({ tanggal: tanggalHariIni(), uraian: "", items: [] }, { pejabat, guru: guru.value }),
+			notulis: notulis?.nama ?? "",
+			nipNotulis: notulis?.nip ?? ""
+		};
+		if (!tersimpan) return kosong;
+		const ids = new Set(guru.value.map((x) => x.id));
+		return { ...kosong, ...tersimpan, peserta: tersimpan.peserta.filter((id) => ids.has(id)) };
+	};
+	const itemManual = computed(() => daftarManual.value.map(({ key, data }) => ({
+		key,
+		judul: data.namaKegiatan || "Rapat tanpa judul",
+		keterangan: `${tanggalId(data.tanggal)} · ${data.peserta.length + Math.max(0, data.barisKosong)} peserta`
+	})));
+	const konfirmasiHapus = ref(false);
+	const hapusManual = async () => {
+		if (selectedKey.value && await hapus(selectedKey.value)) konfirmasiHapus.value = false;
+	};
 
 	const jenis = ref<JenisDokumenRapat[]>(DOKUMEN_RAPAT.map((d) => d.value));
 
@@ -295,6 +371,12 @@
 		if (form.value) Object.assign(form.value, isiRapat(form.value.namaKegiatan));
 	};
 
+	/** Katalog jenis rapat, dikelompokkan per bidang. */
+	const jenisMenu = Object.values(Object.groupBy(JENIS_RAPAT, (j) => j.kelompok)).map((daftar) => [
+		{ type: "label" as const, label: daftar?.[0]?.kelompok ?? "" },
+		...(daftar ?? []).map((j) => ({ label: j.judul }))
+	]);
+
 	/** Pilihan judul dari uraian BKU, uraian item, dan nama kegiatan RKAS. */
 	const saranMenu = computed<DropdownMenuItem[]>(() =>
 		(selected.value ? saranJudul(selected.value, namaKegiatanArkas.value) : []).map((judul) => ({
@@ -303,7 +385,7 @@
 		})));
 
 	const print = async () => {
-		if (!form.value || !selected.value) return;
+		if (!form.value || (!selected.value && !manual.value)) return;
 		await save(true);
 		openPrint({
 			title: form.value.namaKegiatan,

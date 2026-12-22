@@ -24,7 +24,7 @@ export const BIAYA_SPPD: { key: keyof BiayaSppd, label: string, riil: boolean }[
 export const totalBiaya = (b: BiayaSppd, hanyaRiil = false) =>
 	BIAYA_SPPD.reduce((t, x) => (hanyaRiil && !x.riil ? t : t + (Number(b[x.key]) || 0)), 0);
 
-export type JenisDokumenSppd = "tugas" | "spd" | "kuitansi" | "rincian" | "riil" | "laporan";
+export type JenisDokumenSppd = "tugas" | "spd" | "kuitansi" | "rincian" | "riil" | "laporan" | "rekap";
 
 export const DOKUMEN_SPPD: { value: JenisDokumenSppd, label: string }[] = [
 	{ value: "tugas", label: "Surat Tugas" },
@@ -32,7 +32,8 @@ export const DOKUMEN_SPPD: { value: JenisDokumenSppd, label: string }[] = [
 	{ value: "kuitansi", label: "Kuitansi" },
 	{ value: "rincian", label: "Rincian Biaya & SPPD Rampung" },
 	{ value: "riil", label: "Daftar Pengeluaran Riil" },
-	{ value: "laporan", label: "Laporan Pelaksanaan Tugas" }
+	{ value: "laporan", label: "Laporan Pelaksanaan Tugas" },
+	{ value: "rekap", label: "Rekapitulasi (bila > 1 orang)" }
 ];
 
 export interface SppdData {
@@ -180,9 +181,7 @@ export const sppdBawaan = (g: NotaGroup, ctx: { sekolah?: string | null }): Sppd
 
 /** Isian kosong untuk SPPD manual: tinggal diisi tanpa memilih belanja di BKU. */
 export const sppdKosong = (ctx: { sekolah?: string | null }): SppdData => {
-	// Tanggal lokal (toISOString memakai UTC dan bisa mundur sehari sebelum pukul 07.00 WIB).
-	const now = new Date();
-	const tanggal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+	const tanggal = tanggalHariIni();
 	const sekolah = namaSekolahRapi(ctx.sekolah);
 	return {
 		maksud: "",

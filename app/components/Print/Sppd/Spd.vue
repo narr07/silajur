@@ -145,9 +145,9 @@
 		</div>
 	</PrintSheet>
 
-	<!-- Lembar belakang: pengesahan berangkat / tiba -->
-	<PrintSheet>
-		<div class="doc spd">
+	<!-- Lembar belakang: pengesahan berangkat / tiba. Margin 12 mm + huruf 9 pt agar muat satu lembar A4. -->
+	<PrintSheet :margin="12">
+		<div class="doc spd lembar-belakang">
 			<table class="kotak belakang">
 				<colgroup>
 					<col class="w-1/2">
@@ -161,7 +161,7 @@
 								<div class="flex flex-1 flex-col">
 									<PrintFields label-width="8.5rem" :rows="sel.rows" />
 									<p>{{ sel.kepala }}</p>
-									<p class="mt-auto pt-[18mm]">
+									<p class="mt-auto pt-[10mm]">
 										{{ sel.nama || "(..........................................)" }}
 									</p>
 									<p>NIP. {{ sel.nip }}</p>
@@ -193,7 +193,7 @@
 
 			<div class="ppk ttd-blok mt-6">
 				<p>Pejabat Pembuat Komitmen</p>
-				<p class="mt-[20mm]">
+				<p class="mt-[15mm]">
 					{{ kepala?.kepalaSekolah }}
 				</p>
 				<p>NIP. {{ kepala?.nipKepalaSekolah }}</p>
@@ -271,10 +271,12 @@
 	.belakang tr {
 		break-inside: avoid;
 	}
+	.lembar-belakang {
+		font-size: 9pt;
+	}
 	.sel {
 		display: flex;
 		gap: 4px;
-		min-height: 52mm;
 	}
 	.romawi {
 		width: 7mm;

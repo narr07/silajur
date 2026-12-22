@@ -310,7 +310,7 @@ const toDate = (iso: string) => {
 	return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
 };
 const toIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-export const geserTanggal = (iso: string, hari: number) => {
+const geserTanggal = (iso: string, hari: number) => {
 	const d = toDate(iso);
 	d.setDate(d.getDate() + hari);
 	return toIso(d);

@@ -68,3 +68,9 @@ export const tulisJam = (teksLama: string | null | undefined, jam: number, menit
 	const lama = teksLama ?? "";
 	return POLA_JAM.test(lama) ? lama.replace(POLA_JAM, baru) : `${baru} WIB`;
 };
+
+/** Tanggal hari ini (lokal) "YYYY-MM-DD"; toISOString memakai UTC dan bisa mundur sehari sebelum pukul 07.00 WIB. */
+export const tanggalHariIni = () => {
+	const now = new Date();
+	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};

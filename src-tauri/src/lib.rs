@@ -124,6 +124,7 @@ pub fn run() {
 			commands::drive::agenda_ambil,
 			commands::drive::agenda_kirim,
 			commands::drive::agenda_buka_folder,
+			commands::drive::agenda_pilih,
 			commands::aturan::aturan_baca_excel,
 			commands::aturan::aturan_template_excel,
 			commands::aturan::aturan_paket_export,

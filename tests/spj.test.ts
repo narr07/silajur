@@ -2,7 +2,7 @@
 
 import type { NotaGroup } from "../app/utils/types";
 import { describe, expect, test } from "bun:test";
-import { BATAS_PERSIAPAN, dokumenSpj, hitungBerkas, jenisBelanja, statusSpj } from "../app/utils/spj";
+import { BATAS_PERSIAPAN, dokumenSpj, generatorUntuk, hitungBerkas, jenisBelanja, statusSpj } from "../app/utils/spj";
 
 const grup = (o: Partial<NotaGroup> & { uraian: string, kode?: string }): NotaGroup => ({
 	key: o.key ?? "k1",
@@ -27,7 +27,7 @@ const grup = (o: Partial<NotaGroup> & { uraian: string, kode?: string }): NotaGr
 	fileCount: 0,
 	...o
 });
-const k = { rekeningNames: {}, rapat: {}, sppd: {} };
+const k = { rekeningNames: {}, tersimpan: {} };
 const ids = (g: NotaGroup, berkas?: Record<string, number>) => dokumenSpj(g, k, berkas).map((d) => d.id);
 const jenis = (o: Parameters<typeof grup>[0]) => jenisBelanja(grup(o), {});
 
@@ -36,6 +36,8 @@ describe("kategori belanja sesuai daftar kabupaten", () => {
 		expect(jenis({ uraian: "Honor tenaga kebersihan bulan Maret" })).toBe("honor-bulanan");
 		expect(jenis({ uraian: "Honor narasumber workshop" })).toBe("honor-kegiatan");
 		expect(jenis({ uraian: "Pembayaran listrik PLN" })).toBe("langganan");
+		expect(jenis({ uraian: "Alat Listrik-Lampu LED 20 Watt dan 2 item lainnya" })).not.toBe("langganan");
+		expect(jenis({ uraian: "Alat Listrik-Terminal Rol 4 L dan 3 item lainnya" })).not.toBe("langganan");
 		expect(jenis({ uraian: "Pembelian materai 10000" })).toBe("materai");
 		expect(jenis({ uraian: "Langganan surat kabar harian" })).toBe("media");
 		expect(jenis({ uraian: "Kertas HVS A4" })).toBe("barang");
@@ -77,16 +79,16 @@ describe("dokumen wajib per kategori", () => {
 
 	test("makan minum rapat wajib PB1; daftar hadir & notula otomatis dari generator rapat", () => {
 		const g = grup({ uraian: "Konsumsi rapat komite", printedA2: "2026-03-11" });
-		const d = dokumenSpj(g, { ...k, rapat: { k1: {} } }, { "": 1 });
+		const d = dokumenSpj(g, { ...k, tersimpan: { rapat: { k1: {} } } }, { "": 1 });
 		expect(d.map((x) => x.id)).toEqual(["kwitansi", "nota", "hadir", "notula", "foto-kegiatan", "pb1", "si"]);
 		const s = statusSpj(d, { "foto-kegiatan": true, pb1: true, si: true });
 		expect(s.lengkap).toBe(true);
 	});
 
 	test("perjalanan dinas: rekap hanya bila > 1 orang (bila ada)", () => {
-		const d = dokumenSpj(grup({ uraian: "Perjalanan dinas ke Disdik" }), { ...k, sppd: { k1: {} } });
+		const d = dokumenSpj(grup({ uraian: "Perjalanan dinas ke Disdik" }), { ...k, tersimpan: { sppd: { k1: {} } } });
 		expect(d.find((x) => x.id === "rekap-perjadin")?.opsional).toBe(true);
-		expect(d.filter((x) => x.otomatis).map((x) => x.id)).toEqual(["rincian", "tugas", "spd", "laporan"]);
+		expect(d.filter((x) => x.otomatis).map((x) => x.id)).toEqual(["rincian", "rekap-perjadin", "tugas", "spd", "laporan"]);
 	});
 
 	test("materai harus dari Kantor Pos; modal wajib foto berlabel kode aset", () => {
@@ -105,4 +107,29 @@ describe("dokumen wajib per kategori", () => {
 test("hitung berkas per transaksi; berkas tanpa penanda dihitung sebagai foto nota", () => {
 	const h = hitungBerkas([{ id: "a", refId: "k1" }, { id: "b", refId: "k1" }, { id: "c", refId: "k2" }], { a: "invoice" });
 	expect(h).toEqual({ k1: { invoice: 1, "": 1 }, k2: { "": 1 } });
+});
+
+describe("berkas SIPLah & generator pendukung", () => {
+	test("transaksi SIPLah memakai tujuh berkas SIPLah, tanpa nota buatan sendiri", () => {
+		const d = dokumenSpj(grup({ uraian: "Kertas HVS", total: 2_000_000, isSiplah: true }), k);
+		expect(d.map((x) => x.id)).toEqual(["perencanaan", "pembandingan", "sp", "bast", "siplah-gambar-bast", "shp", "siplah-proforma", "invoice", "kwitansi", "foto-barang", "si"]);
+		expect(d.find((x) => x.id === "kwitansi")).toMatchObject({ label: "Kuitansi lunas", ket: "Unduh dari SIPLah" });
+		expect(d.filter((x) => x.opsional).map((x) => x.id)).toEqual(["siplah-gambar-bast", "siplah-proforma"]);
+	});
+
+	test("generator dipilih dari isi belanja", () => {
+		const gen = (o: Parameters<typeof grup>[0]) => generatorUntuk(grup(o), {});
+		expect(gen({ uraian: "Konsumsi rapat komite" })).toBe("rapat");
+		expect(gen({ uraian: "Konsumsi peserta workshop modul ajar" })).toBe("iht");
+		expect(gen({ uraian: "Konsumsi kegiatan KKG" })).toBe("rapat");
+		expect(gen({ uraian: "Konsumsi pembina ekskul pramuka" })).toBe("ekskul");
+		expect(gen({ uraian: "Kegiatan Peserta ITA JAMNAS (Jambore)" })).toBe("lomba");
+		expect(gen({ uraian: "Upah tukang perbaikan atap" })).toBeNull();
+		expect(gen({ uraian: "Perjalanan dinas ke Disdik" })).toBe("sppd");
+		expect(gen({ uraian: "Kertas HVS" })).toBeNull();
+	});
+
+	test("upah tukang = jasa, bukan honor", () => {
+		expect(jenis({ uraian: "Upah tukang terampil perbaikan teralis" })).toBe("jasa");
+	});
 });

@@ -169,12 +169,15 @@
 </template>
 
 <script lang="ts" setup>
-	import type { DataSpj, ItemPaketSpj, JenisBelanja } from "~/utils/spj";
+	import type { DataSpj, GeneratorSpj, ItemPaketSpj, JenisBelanja, KonteksSpj } from "~/utils/spj";
 	import type { NotaFile, NotaGroup } from "~/utils/types";
+	import EkskulDok from "~/components/Print/Ekskul/Dokumen.vue";
+	import IhtDok from "~/components/Print/Iht/Dokumen.vue";
+	import LombaDok from "~/components/Print/Lomba/Dokumen.vue";
+	import RapatDok from "~/components/Print/Rapat/Dokumen.vue";
 	import PaketSpj from "~/components/Print/Spj/Paket.vue";
-	import { settingRapat } from "~/utils/rapat";
-	import { dataSpjKosong, dokumenAda, dokumenSpj, hitungBerkas, JENIS_BELANJA, jenisBelanja, settingSpj, statusSpj } from "~/utils/spj";
-	import { settingSppd } from "~/utils/sppd";
+	import SppdDok from "~/components/Print/Sppd/Dokumen.vue";
+	import { dataSpjKosong, dokumenAda, dokumenSpj, GENERATOR_SPJ, generatorUntuk, hitungBerkas, JENIS_BELANJA, jenisBelanja, settingSpj, statusSpj } from "~/utils/spj";
 
 	const { connected, year, fund } = useArkas();
 	const { open: openPrint } = usePrint();
@@ -189,8 +192,8 @@
 	const groups = ref<NotaGroup[]>([]);
 	const files = ref<NotaFile[]>([]);
 	const rekeningNames = ref<Record<string, string>>({});
-	const rapat = ref<Record<string, unknown>>({});
-	const sppd = ref<Record<string, unknown>>({});
+	/** Isian tersimpan tiap generator (rapat, IHT, SPPD, ...), per kunci nota. */
+	const tersimpan = ref<KonteksSpj["tersimpan"]>({});
 	const data = ref<DataSpj>(dataSpjKosong());
 	const loading = ref(false);
 	const error = ref("");
@@ -201,18 +204,18 @@
 		loading.value = true;
 		error.value = "";
 		try {
-			const [g, kk, r, s, d, f] = await Promise.all([
-				api.notaList(year.value, bulan.value, fundArg.value),
-				api.kertasKerja(year.value, null).catch(() => null),
-				api.settingsGet<Record<string, unknown>>(settingRapat(year.value)).catch(() => null),
-				api.settingsGet<Record<string, unknown>>(settingSppd(year.value)).catch(() => null),
-				api.settingsGet<DataSpj>(settingSpj(year.value)).catch(() => null),
-				api.notaFileList(year.value).catch(() => [])
+			const y = year.value;
+			const gens = Object.keys(GENERATOR_SPJ) as GeneratorSpj[];
+			const [g, kk, d, f, ...isian] = await Promise.all([
+				api.notaList(y, bulan.value, fundArg.value),
+				api.kertasKerja(y, null).catch(() => null),
+				api.settingsGet<DataSpj>(settingSpj(y)).catch(() => null),
+				api.notaFileList(y).catch(() => []),
+				...gens.map((x) => api.settingsGet<Record<string, unknown>>(GENERATOR_SPJ[x].setting(y)).catch(() => null))
 			]);
 			groups.value = g;
 			rekeningNames.value = kk?.rekeningNames ?? {};
-			rapat.value = r ?? {};
-			sppd.value = s ?? {};
+			tersimpan.value = Object.fromEntries(gens.map((x, i) => [x, isian[i] ?? {}]));
 			data.value = { ...dataSpjKosong(), ...d };
 			files.value = f;
 		} catch (err) {
@@ -225,7 +228,7 @@
 
 	const berkasPer = computed(() => hitungBerkas(files.value, data.value.berkas));
 	const rows = computed(() => groups.value.map((g) => {
-		const dok = dokumenSpj(g, { rekeningNames: rekeningNames.value, rapat: rapat.value, sppd: sppd.value }, berkasPer.value[g.key]);
+		const dok = dokumenSpj(g, { rekeningNames: rekeningNames.value, tersimpan: tersimpan.value }, berkasPer.value[g.key]);
 		return { g, jenis: jenisBelanja(g, rekeningNames.value) as JenisBelanja, dok, status: statusSpj(dok, data.value.centang[g.key]) };
 	}));
 	type Baris = (typeof rows.value)[number];
@@ -321,9 +324,27 @@
 	/* ── Cetak paket SPJ ── */
 	const mencetak = ref<string | null>(null);
 	const labelDok = (r: Baris, id: string) => r.dok.find((d) => d.id === id)?.label ?? "Nota / faktur";
+	/** Komponen cetak tiap generator, semua jenis dokumennya ikut dicetak. */
+	const semua = (d: { value: string }[]) => d.map((x) => x.value);
+	const DOKUMEN_GEN: Record<GeneratorSpj, (d: any, guru: Guru[]) => NonNullable<ItemPaketSpj["lampiranGen"]>> = {
+		rapat: (r, guru) => ({ component: RapatDok, props: { r, guru, jenis: semua(DOKUMEN_RAPAT) } }),
+		iht: (d, guru) => ({ component: IhtDok, props: { d, guru, jenis: semua(DOKUMEN_IHT) } }),
+		sppd: (d, guru) => ({ component: SppdDok, props: { d, guru, jenis: semua(DOKUMEN_SPPD) } }),
+		ekskul: (d) => ({ component: EkskulDok, props: { d, jenis: semua(DOKUMEN_EKSKUL) } }),
+		lomba: (d, guru) => ({ component: LombaDok, props: { d, guru, jenis: semua(DOKUMEN_LOMBA) } })
+	};
+	/** Isian generator untuk transaksi: generator yang cocok dulu, lalu generator lain yang menyimpan kunci nota ini. */
+	const lampiranGen = (g: NotaGroup, guru: Guru[]) => {
+		const utama = generatorUntuk(g, rekeningNames.value);
+		const urutan = [...(utama ? [utama] : []), ...(Object.keys(GENERATOR_SPJ) as GeneratorSpj[]).filter((x) => x !== utama)];
+		const x = urutan.find((x) => tersimpan.value[x]?.[g.key]);
+		return x ? DOKUMEN_GEN[x](structuredClone(toRaw(tersimpan.value[x]![g.key])), guru) : undefined;
+	};
+
 	const cetak = async (list: Baris[], kunci: string) => {
 		mencetak.value = kunci;
 		try {
+			const guru = await api.settingsGet<Guru[]>(SETTING_GURU).catch(() => null) ?? [];
 			const items: ItemPaketSpj[] = [];
 			for (const r of list) {
 				const milik = files.value.filter((f) => f.refId === r.g.key);
@@ -353,10 +374,11 @@
 					status: r.status,
 					berkasDok: berkasDokMap,
 					gambar,
-					pdf: gagal
+					pdf: gagal,
+					lampiranGen: lampiranGen(r.g, guru)
 				});
 			}
-			openPrint({ title: list.length === 1 ? `Paket SPJ ${list[0]!.g.noBukti || ""}` : `Paket SPJ ${BULAN[bulan.value - 1]} (${list.length} transaksi)`, component: PaketSpj, props: { items } });
+			openPrint({ title: list.length === 1 ? `Paket SPJ ${list[0]!.g.noBukti || ""}` : `Paket SPJ ${BULAN[bulan.value - 1]} (${list.length} transaksi)`, component: PaketSpj, props: { items, sampul: list.length > 1 ? `Bulan ${BULAN[bulan.value - 1]} ${year.value ?? ""}` : undefined } });
 		} finally {
 			mencetak.value = null;
 		}

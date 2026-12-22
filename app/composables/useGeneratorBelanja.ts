@@ -87,6 +87,17 @@ export const useGeneratorBelanja = <T>(opts: {
 		form.value = data;
 	};
 
+	/** Isian manual tersimpan (kunci berawalan "manual-"), terbaru dulu menurut urutan simpan. */
+	const daftarManual = computed(() => Object.entries(saved.value).filter(([key]) => isSppdManual(key)).map(([key, data]) => ({ key, data })).reverse());
+	/** Isian yang sedang dibuka sudah pernah disimpan. */
+	const tersimpanSekarang = computed(() => !!selectedKey.value && selectedKey.value in saved.value);
+	const buatManual = (data: T) => pickManual(kunciSppdManual(), data);
+	/** Buka isian manual tersimpan; `lengkapi` mengisi kolom baru yang belum ada di data lama. */
+	const bukaManual = (key: string, lengkapi: (tersimpan: T) => T) => {
+		const tersimpan = saved.value[key];
+		if (tersimpan) pickManual(key, lengkapi(structuredClone(toRaw(tersimpan))));
+	};
+
 	/** Buang isian tersimpan di layar dan isi ulang dari ARKAS. */
 	const reset = () => {
 		if (selected.value) form.value = opts.buat(selected.value, undefined, konteks(selected.value));
@@ -198,6 +209,10 @@ export const useGeneratorBelanja = <T>(opts: {
 		namaKegiatanArkas,
 		pick,
 		pickManual,
+		daftarManual,
+		tersimpanSekarang,
+		buatManual,
+		bukaManual,
 		reset,
 		save,
 		hapus

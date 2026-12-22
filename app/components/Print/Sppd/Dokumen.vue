@@ -9,6 +9,7 @@
 			<PrintSppdLaporan v-else-if="j === 'laporan'" :d="d" :orang="orang" />
 		</template>
 	</template>
+	<PrintSppdRekap v-if="jenis.includes('rekap') && pelaksana.length > 1" :d="d" :pelaksana="pelaksana" />
 </template>
 
 <script lang="ts" setup>

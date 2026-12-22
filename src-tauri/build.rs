@@ -122,15 +122,24 @@ fn google_client(manifest: &std::path::Path, env_file: &PathBuf) {
 	let json = manifest.join("google-client.json");
 	println!("cargo:rerun-if-changed={}", json.display());
 
-	if std::env::var(ID).is_ok_and(|v| !v.trim().is_empty()) {
-		return;
-	}
 	let dari_env_file = |kunci: &str| {
 		std::fs::read_to_string(env_file).ok()?.lines().find_map(|baris| {
 			let (k, v) = baris.split_once('=')?;
 			(k.trim() == kunci).then(|| v.trim().trim_matches(['"', '\'']).to_string())
 		})
 	};
+	// API key Google Picker (memilih Agenda yang dibagikan operator); opsional.
+	const KUNCI_API: &str = "CEKLIS_GOOGLE_API_KEY";
+	println!("cargo:rerun-if-env-changed={KUNCI_API}");
+	if std::env::var(KUNCI_API).is_err() {
+		if let Some(k) = dari_env_file(KUNCI_API).filter(|k| !k.is_empty()) {
+			println!("cargo:rustc-env={KUNCI_API}={k}");
+		}
+	}
+
+	if std::env::var(ID).is_ok_and(|v| !v.trim().is_empty()) {
+		return;
+	}
 	let pasangan = match (dari_env_file(ID), dari_env_file(RAHASIA)) {
 		(Some(id), Some(r)) if !id.is_empty() && !r.is_empty() => Some((id, r)),
 		_ => std::fs::read_to_string(&json).ok().map(|teks| {
