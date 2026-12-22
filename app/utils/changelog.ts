@@ -9,6 +9,27 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.8.3",
+		tanggal: "2026-12-22",
+		judul: "Generator IHT, ekskul, lomba, dan Agenda Surat bersama operator",
+		ringkasan: "Tiga generator baru (IHT/workshop, ekstrakurikuler, lomba & jambore), notulen rapat otomatis untuk 38 jenis rapat, berkas SIPLah di Kelengkapan SPJ, dan Paket SPJ bulanan yang ikut mencetak dokumen generator. Bendahara kini bisa memakai Agenda Surat milik akun sekolah dengan gmail sendiri.",
+		perubahan: [
+			{ jenis: "baru", teks: "Generator Konsumsi IHT / Workshop: surat permohonan narasumber, undangan, jadwal acara, daftar hadir peserta & narasumber, berita acara, dan laporan kegiatan; belanja KKG dan ekskul tidak ikut" },
+			{ jenis: "baru", teks: "Generator Ekstrakurikuler: daftar hadir pembina dan murid, jurnal pertemuan, dan laporan bulanan; jadwal pertemuan disusun dari hari latihan" },
+			{ jenis: "baru", teks: "Generator Lomba & Jambore: surat tugas guru pendamping, daftar peserta, dan laporan hasil lomba" },
+			{ jenis: "baru", teks: "Konsumsi Rapat: pilihan 38 jenis rapat sekolah lengkap dengan judul, arahan, pembahasan, dan keputusan yang terisi otomatis" },
+			{ jenis: "baru", teks: "Generator Rapat, IHT, Ekskul, dan Lomba bisa diisi manual untuk kegiatan yang belanjanya tidak ada di BKU" },
+			{ jenis: "baru", teks: "Kelengkapan SPJ: transaksi SIPLah memakai tujuh berkas dari SIPLah (SP, BAST, Gambar BAST, Surat Hasil Pemeriksaan, Proforma Invoice, Invoice, Kuitansi lunas); dokumen yang sudah dibuat di generator tertaut dan ditandai ada" },
+			{ jenis: "baru", teks: "Paket SPJ: cetak sebulan diawali sampul dan daftar isi, dan dokumen generator yang sudah diisi ikut tercetak per transaksi" },
+			{ jenis: "baru", teks: "SPPD: lembar rekapitulasi bila pelaksana lebih dari satu orang" },
+			{ jenis: "baru", teks: "Penomoran surat: komputer yang login dengan gmail lain (mis. bendahara) bisa memilih Agenda Surat yang dibagikan operator, sehingga nomor tetap satu urutan dengan NIDATA" },
+			{ jenis: "ubah", teks: "Generator SI: Uraian debet rekening dipilih dari Belanja Barang dan Jasa, Belanja Modal, atau Honorarium" },
+			{ jenis: "ubah", teks: "Halaman Pengaturan dibagi dalam tab agar tidak terlalu panjang" },
+			{ jenis: "perbaikan", teks: "SPPD: halaman belakang tidak lagi terpotong ke halaman berikutnya" },
+			{ jenis: "perbaikan", teks: "Kelengkapan SPJ: pembelian alat listrik (lampu, kabel, terminal) tidak lagi dianggap tagihan listrik, dan upah tukang dihitung belanja jasa, bukan honor" }
+		]
+	},
+	{
 		versi: "0.8.2",
 		tanggal: "2026-12-21",
 		judul: "Perbaikan jenis belanja SPJ dan rekening penerima SI",
