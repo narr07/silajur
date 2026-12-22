@@ -1026,6 +1026,7 @@
 		await simpanDraft();
 		openPrint({
 			title: `Standing Instruction - ${form.value.nomorSurat || "Bank"}`,
+			arsip: { tanggal: form.value.tanggal, nama: `Standing Instruction ${form.value.nomorSurat || form.value.tanggal}` },
 			component: StandingInstruction,
 			props: {
 				si: form.value

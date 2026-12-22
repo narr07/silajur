@@ -61,7 +61,8 @@ export const useGeneratorKegiatan = <T, J extends string>(opts: {
 	const print = async () => {
 		if (!g.form.value || !bisaCetak.value) return;
 		await g.save(true);
-		openPrint(opts.cetak(structuredClone(toRaw(g.form.value)), [...jenis.value], toRaw(g.guru.value)));
+		const job = opts.cetak(structuredClone(toRaw(g.form.value)), [...jenis.value], toRaw(g.guru.value));
+		openPrint({ ...job, arsip: arsipBelanja(g.selected.value, job.title) });
 	};
 
 	return { ...g, dokumen: opts.dokumen, itemManual, buatBaru, bukaLagi, jenis, toggleJenis, konfirmasiHapus, hapusManual, bisaCetak, print };

@@ -9,6 +9,18 @@ export interface VersiRilis {
 
 export const CHANGELOG: VersiRilis[] = [
 	{
+		versi: "0.8.4",
+		tanggal: "2026-12-23",
+		judul: "Arsip dokumen PDF di laptop dan Google Drive",
+		ringkasan: "Tombol Simpan ke Arsip di pratinjau cetak menyimpan dokumen sebagai PDF ke folder laptop pilihan sendiri dan ke Google Drive sekolah, tersusun otomatis per tahun, jenis, dan bulan. Folder Arsip Sekolah di Drive dipakai bersama NIDATA.",
+		perubahan: [
+			{ jenis: "baru", teks: "Simpan ke Arsip di pratinjau cetak: PDF tersusun otomatis di SiLajur/<tahun>/<jenis>/<bulan>, mis. SiLajur/2027/SPJ/01 Januari/BNU17 - Kwitansi.pdf; berkas bernama sama diperbarui" },
+			{ jenis: "baru", teks: "Pengaturan > Lainnya > Arsip dokumen: pilih folder arsip di laptop dan nyalakan unggah ke Google Drive" },
+			{ jenis: "baru", teks: "Arsip di Drive masuk ke folder Arsip Sekolah (sama dengan NIDATA), atau ke folder sekolah yang dibagikan operator bila bendahara memakai gmail sendiri" },
+			{ jenis: "ubah", teks: "Dokumen generator, kwitansi, SI, SPPD, dan Paket SPJ diberi nama berkas dan bulan arsip dari tanggal transaksinya" }
+		]
+	},
+	{
 		versi: "0.8.3",
 		tanggal: "2026-12-22",
 		judul: "Generator IHT, ekskul, lomba, dan Agenda Surat bersama operator",

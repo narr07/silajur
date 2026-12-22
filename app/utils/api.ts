@@ -160,6 +160,14 @@ export interface BerkasDipilih {
 	nama: string
 }
 
+/** Hasil simpan ke arsip: jalur di laptop dan/atau tautan Drive. */
+export interface HasilArsip {
+	lokal: string | null
+	drive: string | null
+	/** Unggah ke Drive gagal, tetapi PDF di laptop tersimpan. */
+	galatDrive: string | null
+}
+
 /** JSON Agenda Surat dari Drive beserta versinya (deteksi perubahan dari komputer/aplikasi lain). */
 export interface HasilAgendaDrive {
 	data: unknown
@@ -509,6 +517,12 @@ export const api = {
 	/** Buka Google Picker di browser untuk memilih Agenda yang dibagikan operator (maks. 5 menit). */
 	agendaPilih: (npsn: string) => call<BerkasDipilih>("agenda_pilih", { npsn }),
 	agendaBukaFolder: (berkas: string | null = null) => call<void>("agenda_buka_folder", { berkas }),
+	/* Arsip dokumen: PDF pratinjau cetak ke <root>/SiLajur/<segmen...> di laptop dan/atau Google Drive. */
+	arsipSimpan: (p: { rootLokal: string | null, unggahDrive: boolean, folderDrive: string | null, segmen: string[], nama: string }) => call<HasilArsip>("arsip_simpan", p),
+	arsipBukaLokal: (root: string, segmen: string[] = []) => call<void>("arsip_buka_lokal", { root, segmen }),
+	/** Google Picker untuk memilih folder arsip yang dibagikan operator (maks. 5 menit). */
+	arsipPilihFolderDrive: () => call<BerkasDipilih>("arsip_pilih_folder_drive"),
+	arsipBukaDrive: (folderDrive: string | null) => call<void>("arsip_buka_drive", { folderDrive }),
 	backupCreate: (path: string) => call<BackupInfo>("backup_create", { path }),
 	backupInspect: (path: string) => call<BackupInfo>("backup_inspect", { path }),
 	backupRestore: (path: string) => call<BackupInfo>("backup_restore", { path }),

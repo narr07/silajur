@@ -393,6 +393,7 @@
 		const list = selected.value;
 		openPrint({
 			title: `${printTemplates[kind].title} (${list.length})`,
+			arsip: arsipDaftar(list, printTemplates[kind].title),
 			component: printTemplates[kind].component,
 			props: { groups: list },
 			onPrinted: async () => {
@@ -475,6 +476,7 @@
 			docOpen.value = false;
 			openPrint({
 				title: `Dokumen (${list.length} transaksi)`,
+				arsip: arsipDaftar(list, "Dokumen"),
 				component: DocBatch,
 				props: { groups: list, jenis, templates: docTemplates.value, penyedia: docPenyedia.value, urutan, pilihan: docPilihan.value }
 			});

@@ -208,6 +208,7 @@
 				<template #lainnya>
 					<div class="space-y-6 pt-4">
 						<LayoutGoogleDrivePanel />
+						<LayoutArsipPanel />
 
 						<UCard>
 							<template #header>

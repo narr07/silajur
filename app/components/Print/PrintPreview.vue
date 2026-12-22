@@ -22,6 +22,11 @@
 					Untuk PDF, pilih printer "Microsoft Print to PDF".
 				</p>
 				<div class="ml-auto flex gap-2">
+					<UTooltip :text="arsip.siap.value ? `Simpan PDF ke ${tujuanTeks}` : 'Atur folder arsip di Pengaturan > Lainnya'">
+						<UButton color="neutral" variant="outline" icon="i-lucide-archive" :loading="mengarsip" @click="simpanArsip">
+							Simpan ke Arsip
+						</UButton>
+					</UTooltip>
 					<UButton icon="i-lucide-printer" @click="doPrint">
 						Cetak / PDF
 					</UButton>
@@ -43,10 +48,60 @@
 	const { job, kertas, close } = usePrint();
 	const KERTAS = ["A4", "F4"] as const;
 	const { pengaturan, load } = useDocContext();
+	const arsip = useArsip();
+	const route = useRoute();
+	const toast = useToast();
+	const mengarsip = ref(false);
+
+	/** Folder tujuan arsip untuk dokumen ini, mis. "SiLajur/2027/SPJ/01 Januari". */
+	const tujuanTeks = computed(() => (job.value ? ["SiLajur", ...arsip.tujuan(job.value.title, route.path, job.value.arsip).segmen].join("/") : ""));
+
+	const bukaPengaturan = () => {
+		close();
+		navigateTo("/lainnya/pengaturan");
+	};
+
+	const simpanArsip = async () => {
+		const j = job.value;
+		if (!j || mengarsip.value) return;
+		if (!arsip.termuat.value) await arsip.muat();
+		if (!arsip.siap.value) {
+			toast.add({
+				title: "Folder arsip belum diatur",
+				description: "Pilih folder arsip di laptop atau hubungkan Google Drive di Pengaturan > Lainnya.",
+				color: "warning",
+				actions: [{ label: "Buka Pengaturan", onClick: bukaPengaturan }]
+			});
+			return;
+		}
+		mengarsip.value = true;
+		try {
+			const h = await arsip.simpan(j.title, route.path, j.arsip);
+			const tempat = [h.lokal && "laptop", h.drive && "Google Drive"].filter(Boolean).join(" dan ");
+			const root = arsip.arsip.value.folderLokal;
+			toast.add({
+				title: `Tersimpan di arsip (${tempat})`,
+				description: tujuanTeks.value,
+				color: "success",
+				icon: "i-lucide-archive",
+				actions: root
+					? [{ label: "Buka folder", onClick: () => {
+						api.arsipBukaLokal(root, h.segmen).catch(() => {});
+					} }]
+					: undefined
+			});
+			if (h.galatDrive) toast.add({ title: "Gagal mengunggah ke Google Drive", description: h.galatDrive, color: "warning" });
+		} catch (err) {
+			toast.add({ title: "Gagal menyimpan ke arsip", description: errorMessage(err), color: "error" });
+		} finally {
+			mengarsip.value = false;
+		}
+	};
 
 	// Muat ulang kop, pejabat, dan data sekolah setiap kali pratinjau dibuka.
 	watch(job, (j) => {
 		if (j) load().catch(() => {});
+		if (j && !arsip.termuat.value) arsip.muat().catch(() => {});
 	});
 
 	/** Kertas aktif: pilihan di toolbar, atau bawaan dari Pengaturan. */

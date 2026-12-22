@@ -378,7 +378,7 @@
 					lampiranGen: lampiranGen(r.g, guru)
 				});
 			}
-			openPrint({ title: list.length === 1 ? `Paket SPJ ${list[0]!.g.noBukti || ""}` : `Paket SPJ ${BULAN[bulan.value - 1]} (${list.length} transaksi)`, component: PaketSpj, props: { items, sampul: list.length > 1 ? `Bulan ${BULAN[bulan.value - 1]} ${year.value ?? ""}` : undefined } });
+			openPrint({ title: list.length === 1 ? `Paket SPJ ${list[0]!.g.noBukti || ""}` : `Paket SPJ ${BULAN[bulan.value - 1]} (${list.length} transaksi)`, arsip: list.length === 1 ? arsipBelanja(list[0]!.g, "Paket SPJ") : { tanggal: `${year.value}-${String(bulan.value).padStart(2, "0")}-01`, nama: `Paket SPJ ${BULAN[bulan.value - 1]} ${year.value ?? ""}` }, component: PaketSpj, props: { items, sampul: list.length > 1 ? `Bulan ${BULAN[bulan.value - 1]} ${year.value ?? ""}` : undefined } });
 		} finally {
 			mencetak.value = null;
 		}

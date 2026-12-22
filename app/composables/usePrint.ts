@@ -1,4 +1,5 @@
 import type { Component } from "vue";
+import type { ArsipCetak } from "~/utils/arsip";
 
 export interface PrintJob {
 	title: string
@@ -7,6 +8,8 @@ export interface PrintJob {
 	/** Dipanggil setelah dialog cetak ditutup (mis. untuk menandai sudah dicetak). */
 	onPrinted?: () => void | Promise<void>
 	landscape?: boolean
+	/** Keterangan untuk "Simpan ke Arsip" (jenis, tanggal, nama berkas); yang kosong ditebak. */
+	arsip?: ArsipCetak
 }
 
 /** Pratinjau cetak global (lihat components/Print/PrintPreview.vue). */

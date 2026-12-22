@@ -1,3 +1,4 @@
+pub mod arsip;
 pub mod arkas;
 pub mod aturan;
 pub mod backup;

@@ -1,3 +1,4 @@
+mod arsip;
 mod bla_shield;
 mod commands;
 mod error;
@@ -125,6 +126,10 @@ pub fn run() {
 			commands::drive::agenda_kirim,
 			commands::drive::agenda_buka_folder,
 			commands::drive::agenda_pilih,
+			commands::arsip::arsip_simpan,
+			commands::arsip::arsip_buka_lokal,
+			commands::arsip::arsip_pilih_folder_drive,
+			commands::arsip::arsip_buka_drive,
 			commands::aturan::aturan_baca_excel,
 			commands::aturan::aturan_template_excel,
 			commands::aturan::aturan_paket_export,

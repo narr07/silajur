@@ -526,6 +526,7 @@
 		await save(true);
 		openPrint({
 			title: `SPPD ${form.value.maksud}`,
+			arsip: arsipBelanja(selected.value, `SPPD ${form.value.maksud}`, form.value.tanggalBayar),
 			component: Dokumen,
 			props: { d: structuredClone(toRaw(form.value)), guru: toRaw(guru.value), jenis: [...jenis.value] }
 		});

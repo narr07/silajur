@@ -389,6 +389,7 @@
 		await save(true);
 		openPrint({
 			title: form.value.namaKegiatan,
+			arsip: arsipBelanja(selected.value, form.value.namaKegiatan, form.value.tanggal),
 			component: Dokumen,
 			props: { r: structuredClone(toRaw(form.value)), guru: toRaw(guru.value), jenis: [...jenis.value] }
 		});

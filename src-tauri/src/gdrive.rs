@@ -589,15 +589,15 @@ async fn folder_agenda() -> Result<String, String> {
 }
 
 /// Unggah multipart (metadata + isi). `ada` = ID berkas lama yang diperbarui isinya.
-async fn unggah(nama: &str, isi: Vec<u8>, induk: &str, penanda: Value, ada: Option<&str>) -> Result<Value, String> {
+async fn unggah(nama: &str, mime: &str, isi: Vec<u8>, induk: &str, penanda: Value, ada: Option<&str>) -> Result<Value, String> {
 	let batas = format!("silajur{}", base64url(&acak(18)?).replace(['-', '_'], "x"));
 	let meta = match ada {
-		Some(_) => json!({ "name": nama, "mimeType": MIME_JSON }),
-		None => json!({ "name": nama, "mimeType": MIME_JSON, "parents": [induk], "appProperties": penanda }),
+		Some(_) => json!({ "name": nama, "mimeType": mime }),
+		None => json!({ "name": nama, "mimeType": mime, "parents": [induk], "appProperties": penanda }),
 	};
 	let mut badan = Vec::with_capacity(isi.len() + 512);
 	badan.extend_from_slice(
-		format!("--{batas}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{batas}\r\nContent-Type: {MIME_JSON}\r\n\r\n").as_bytes(),
+		format!("--{batas}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{batas}\r\nContent-Type: {mime}\r\n\r\n").as_bytes(),
 	);
 	badan.extend_from_slice(&isi);
 	badan.extend_from_slice(format!("\r\n--{batas}--").as_bytes());
@@ -642,7 +642,7 @@ async fn meta_berkas(id: &str) -> Result<Value, String> {
 	kirim_json(
 		api(Method::GET, &format!("{URL_API}/files/{id}"))
 			.await?
-			.query(&[("fields", &format!("{KOLOM_BERKAS},capabilities(canEdit)")), ("supportsAllDrives", &"true".to_string())]),
+			.query(&[("fields", &format!("{KOLOM_BERKAS},mimeType,capabilities(canEdit,canAddChildren)")), ("supportsAllDrives", &"true".to_string())]),
 	)
 	.await
 	.map_err(|e| if e.starts_with("Berkas di Google Drive tidak ditemukan") { PESAN_AKSES_HILANG.to_string() } else { e })
@@ -689,7 +689,7 @@ pub async fn kirim_agenda(npsn: &str, data: Value, versi_dasar: &str, paksa: boo
 			}
 			// Berkas milik operator: perbarui isinya saja, nama & folder tidak diubah.
 			let nama = f["name"].as_str().unwrap_or("Agenda Surat.json").to_string();
-			let v = unggah(&nama, isi, "", json!({}), Some(&id_dari(f)?)).await?;
+			let v = unggah(&nama, MIME_JSON, isi, "", json!({}), Some(&id_dari(f)?)).await?;
 			return Ok(info_dari(&v));
 		}
 	}
@@ -697,6 +697,7 @@ pub async fn kirim_agenda(npsn: &str, data: Value, versi_dasar: &str, paksa: boo
 	let lama_id = lama.as_ref().map(id_dari).transpose()?;
 	let v = unggah(
 		&format!("Agenda Surat {npsn}.json"),
+		MIME_JSON,
 		isi,
 		&folder,
 		json!({ "ceklis": "agenda", "npsn": npsn }),
@@ -721,23 +722,26 @@ const HALAMAN_PICKER: &str = r#"<!doctype html><html lang="id"><meta charset="ut
 <p id="pesan">Memuat pemilih berkas Google Drive...</p>
 <script>
 const C = __KONFIG__;
+document.title = C.judul + " - SiLajur";
 const selesai = (q) => location.replace("/pilih?" + new URLSearchParams({ state: C.state, ...q }));
 function mulai() {
 	gapi.load("picker", () => {
-		const v = new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes("application/json").setOwnedByMe(false).setQuery("Agenda Surat");
+		const v = C.folder
+			? new google.picker.DocsView(google.picker.ViewId.FOLDERS).setSelectFolderEnabled(true).setOwnedByMe(false)
+			: new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes("application/json").setOwnedByMe(false).setQuery("Agenda Surat");
 		new google.picker.PickerBuilder()
 			.addView(v)
 			.setOAuthToken(C.token)
 			.setDeveloperKey(C.kunci)
 			.setAppId(C.appId)
-			.setTitle("Pilih Agenda Surat yang dibagikan operator")
+			.setTitle(C.judul)
 			.setCallback((d) => {
 				if (d.action === google.picker.Action.PICKED) selesai({ id: d.docs[0].id, nama: d.docs[0].name });
 				else if (d.action === google.picker.Action.CANCEL) selesai({ batal: "1" });
 			})
 			.build()
 			.setVisible(true);
-		document.getElementById("pesan").textContent = "Pilih berkas \"Agenda Surat <NPSN>.json\" yang dibagikan operator.";
+		document.getElementById("pesan").textContent = C.pesan;
 	});
 }
 </script>
@@ -759,11 +763,11 @@ fn tangani_picker(mut stream: TcpStream, state: &str, halaman: &str) -> Option<R
 		}
 		"/pilih" if ambil("batal").is_some() => {
 			balas(&mut stream, "200 OK", "Dibatalkan", "Tab ini boleh ditutup. Silakan kembali ke SiLajur.");
-			Some(Err("Pemilihan Agenda dibatalkan.".to_string()))
+			Some(Err("Pemilihan dibatalkan.".to_string()))
 		}
 		"/pilih" => match ambil("id") {
 			Some(id) => {
-				balas(&mut stream, "200 OK", "Agenda dipilih", "Tab ini boleh ditutup. Silakan kembali ke aplikasi SiLajur.");
+				balas(&mut stream, "200 OK", "Pilihan diterima", "Tab ini boleh ditutup. Silakan kembali ke aplikasi SiLajur.");
 				Some(Ok(BerkasDipilih { id, nama: ambil("nama").unwrap_or_default() }))
 			}
 			None => {
@@ -778,12 +782,10 @@ fn tangani_picker(mut stream: TcpStream, state: &str, halaman: &str) -> Option<R
 	}
 }
 
-/// Buka Google Picker di browser untuk memilih Agenda Surat yang dibagikan operator, lalu periksa:
-/// berkas harus agenda Ceklis SD milik NPSN ini dan bisa diedit.
-pub async fn pilih_agenda(app: &tauri::AppHandle, npsn: &str) -> Result<BerkasDipilih, String> {
+/// Buka Google Picker di browser dan tunggu pilihan pengguna. `folder` = memilih folder, bukan berkas Agenda.
+async fn buka_picker(app: &tauri::AppHandle, folder: bool) -> Result<BerkasDipilih, String> {
 	use tauri_plugin_opener::OpenerExt;
 
-	let npsn = npsn_aman(npsn)?;
 	let (kunci, app_id) = kunci_picker()?;
 	let token = token_akses().await?;
 	BATAL_MASUK.store(false, Ordering::SeqCst);
@@ -791,18 +793,29 @@ pub async fn pilih_agenda(app: &tauri::AppHandle, npsn: &str) -> Result<BerkasDi
 	let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Gagal membuka port lokal: {e}"))?;
 	let port = listener.local_addr().map_err(|e| format!("Gagal membaca port lokal: {e}"))?.port();
 	let state = base64url(&acak(24)?);
-	let konfig = json!({ "token": token, "kunci": kunci, "appId": app_id, "state": state }).to_string().replace("</", "<\\/");
+	let (judul, pesan) = if folder {
+		("Pilih folder arsip yang dibagikan operator", "Pilih folder arsip sekolah yang dibagikan operator, lalu klik Select.")
+	} else {
+		("Pilih Agenda Surat yang dibagikan operator", "Pilih berkas \"Agenda Surat <NPSN>.json\" yang dibagikan operator.")
+	};
+	let konfig = json!({ "token": token, "kunci": kunci, "appId": app_id, "state": state, "folder": folder, "judul": judul, "pesan": pesan })
+		.to_string()
+		.replace("</", "<\\/");
 	let halaman = HALAMAN_PICKER.replace("__KONFIG__", &konfig);
 
 	app.opener()
 		.open_url(format!("http://127.0.0.1:{port}/?state={state}"), None::<&str>)
-		.map_err(|e| format!("Gagal membuka browser untuk memilih Agenda: {e}"))?;
-	let dipilih = tauri::async_runtime::spawn_blocking(move || {
-		tunggu_loopback(listener, "Pemilihan Agenda", |stream| tangani_picker(stream, &state, &halaman))
-	})
-	.await
-	.map_err(|e| format!("Pemilih Agenda berhenti: {e}"))??;
+		.map_err(|e| format!("Gagal membuka browser untuk memilih dari Google Drive: {e}"))?;
+	tauri::async_runtime::spawn_blocking(move || tunggu_loopback(listener, "Pemilihan Google Drive", |stream| tangani_picker(stream, &state, &halaman)))
+		.await
+		.map_err(|e| format!("Pemilih Google Drive berhenti: {e}"))?
+}
 
+/// Pilih Agenda Surat yang dibagikan operator, lalu periksa: berkas harus agenda Ceklis SD milik NPSN ini
+/// dan bisa diedit.
+pub async fn pilih_agenda(app: &tauri::AppHandle, npsn: &str) -> Result<BerkasDipilih, String> {
+	let npsn = npsn_aman(npsn)?;
+	let dipilih = buka_picker(app, false).await?;
 	let meta = meta_berkas(&dipilih.id).await?;
 	if meta["capabilities"]["canEdit"].as_bool() == Some(false) {
 		return Err("Agenda ini hanya dibagikan untuk dilihat. Minta operator membagikannya sebagai Editor, lalu pilih lagi.".to_string());
@@ -812,6 +825,75 @@ pub async fn pilih_agenda(app: &tauri::AppHandle, npsn: &str) -> Result<BerkasDi
 	let data: Value = serde_json::from_slice(&isi).map_err(|_| "Berkas yang dipilih bukan Agenda Surat (bukan JSON).".to_string())?;
 	periksa_agenda(&data, &npsn, isi.len())?;
 	Ok(BerkasDipilih { id, nama: meta["name"].as_str().unwrap_or(&dipilih.nama).to_string() })
+}
+
+/* ── Arsip dokumen (PDF) ── */
+
+const FOLDER_ARSIP: &str = "Arsip Sekolah";
+const MIME_PDF: &str = "application/pdf";
+
+/// Folder `nama` di dalam `induk`; dibuat bila belum ada (aman diulang).
+async fn folder_anak(nama: &str, induk: &str) -> Result<String, String> {
+	let q = format!(
+		"mimeType = '{MIME_FOLDER}' and name = '{}' and '{}' in parents and trashed = false",
+		kutip(nama),
+		kutip(induk)
+	);
+	if let Some(f) = cari_satu(&q).await? {
+		return id_dari(&f);
+	}
+	buat_folder(nama, Some(induk), None).await
+}
+
+/// Root arsip di Drive: folder pilihan (dibagikan operator) atau "Arsip Sekolah" di Drive akun ini.
+async fn root_arsip(pilihan: Option<&str>) -> Result<String, String> {
+	if let Some(id) = pilihan {
+		let meta = meta_berkas(id).await.map_err(|e| e.replace("Agenda Surat dari operator", "Folder arsip dari operator"))?;
+		if meta["capabilities"]["canAddChildren"].as_bool() == Some(false) {
+			return Err("Folder arsip dari operator hanya dibagikan untuk dilihat. Minta operator mengubah akses Anda menjadi Editor.".to_string());
+		}
+		return id_dari(&meta);
+	}
+	let q = format!("mimeType = '{MIME_FOLDER}' and appProperties has {{ key='ceklis' and value='arsip' }} and trashed = false");
+	if let Some(f) = cari_satu(&q).await? {
+		return id_dari(&f);
+	}
+	buat_folder(FOLDER_ARSIP, None, Some(json!({ "ceklis": "arsip" }))).await
+}
+
+/// Unggah PDF ke `<root arsip>/<segmen...>/<nama>`; berkas bernama sama diperbarui. Mengembalikan tautannya.
+/// ponytail: folder dicari per nama di setiap tingkat (beberapa permintaan per unggahan); simpan ID folder bila terasa lambat.
+pub async fn simpan_arsip(pilihan: Option<&str>, segmen: &[String], nama: &str, isi: Vec<u8>) -> Result<String, String> {
+	let mut induk = root_arsip(pilihan).await?;
+	for s in segmen {
+		induk = folder_anak(s, &induk).await?;
+	}
+	let q = format!(
+		"name = '{}' and '{}' in parents and trashed = false and mimeType != '{MIME_FOLDER}'",
+		kutip(nama),
+		kutip(&induk)
+	);
+	let lama = cari_satu(&q).await?.map(|f| id_dari(&f)).transpose()?;
+	let v = unggah(nama, MIME_PDF, isi, &induk, json!({ "ceklis": "arsip-dokumen" }), lama.as_deref()).await?;
+	Ok(v["webViewLink"].as_str().unwrap_or("").to_string())
+}
+
+/// Pilih folder arsip yang dibagikan operator (akun sekolah); harus folder yang bisa ditambah isinya.
+pub async fn pilih_folder_arsip(app: &tauri::AppHandle) -> Result<BerkasDipilih, String> {
+	let dipilih = buka_picker(app, true).await?;
+	let meta = meta_berkas(&dipilih.id).await?;
+	if meta["mimeType"].as_str() != Some(MIME_FOLDER) {
+		return Err("Yang dipilih bukan folder. Pilih folder arsip yang dibagikan operator.".to_string());
+	}
+	if meta["capabilities"]["canAddChildren"].as_bool() == Some(false) {
+		return Err("Folder ini hanya dibagikan untuk dilihat. Minta operator membagikannya sebagai Editor, lalu pilih lagi.".to_string());
+	}
+	Ok(BerkasDipilih { id: id_dari(&meta)?, nama: meta["name"].as_str().unwrap_or(&dipilih.nama).to_string() })
+}
+
+/// Alamat root arsip di Google Drive (untuk tombol "Buka di Drive").
+pub async fn url_root_arsip(pilihan: Option<&str>) -> Result<String, String> {
+	Ok(format!("{URL_FOLDER_WEB}{}", root_arsip(pilihan).await?))
 }
 
 #[cfg(test)]
